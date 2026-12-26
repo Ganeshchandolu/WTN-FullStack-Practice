@@ -493,9 +493,17 @@ router.post('/bookings', async (req, res) => {
         recipientEmail: actor.email,
         type: 'booking_reserved',
         title: `Booking Reserved: ${created.id}`,
-        message: `Your ${created.vehicleName} is held from ${pickupDate} to ${returnDate} (${quote.days} day${quote.days > 1 ? 's' : ''}). Complete payment of ₹${quote.grandTotal.toFixed(2)} to confirm your reservation.`,
+        message: `Your ${created.vehicleName} is reserved from ${pickupDate} to ${returnDate} (${quote.days} day${quote.days > 1 ? 's' : ''}). Pickup Hub: ${created.pickupLocation} -> Drop Hub: ${created.returnLocation}. Total payable: ₹${quote.grandTotal.toFixed(2)}.`,
         channels: ['in_app', 'email'],
-        metadata: { bookingId: created.id, vehicleId: vehicle.id, amount: quote.grandTotal },
+        metadata: {
+          bookingId: created.id,
+          vehicle: created.vehicleName,
+          pickupDate,
+          returnDate,
+          pickupHub: created.pickupLocation,
+          dropHub: created.returnLocation,
+          totalAmount: `₹${quote.grandTotal.toFixed(2)}`,
+        },
       },
     });
   } catch (err) {
@@ -702,7 +710,14 @@ router.post('/bookings/:id/cancel', async (req, res) => {
         title: `Booking Cancelled: ${updated.id}`,
         message: `Your reservation for ${updated.vehicleName} (${updated.pickupDate} to ${updated.returnDate}) has been cancelled.${refundNote}`,
         channels: ['in_app', 'email'],
-        metadata: { bookingId: updated.id, refunded: Boolean(refundPayment), refundAmount: refundPayment?.amount || 0 },
+        metadata: {
+          bookingId: updated.id,
+          vehicle: updated.vehicleName,
+          pickupHub: updated.pickupLocation,
+          dropHub: updated.returnLocation || updated.pickupLocation,
+          refunded: refundPayment ? 'Yes' : 'No',
+          refundAmount: refundPayment ? `₹${Number(refundPayment.amount).toFixed(2)}` : '₹0.00',
+        },
       },
     });
   } catch {

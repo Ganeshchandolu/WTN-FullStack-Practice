@@ -312,7 +312,7 @@ router.post('/payments', async (req, res) => {
         recipientEmail: booking.customerEmail,
         type: 'payment_confirmed',
         title: `Booking Confirmed! Invoice ${payment.invoiceNumber}`,
-        message: `Payment of ₹${payment.amount.toFixed(2)} received via ${payment.methodDetail}. Your ${booking.vehicleName} is confirmed for ${booking.pickupDate} to ${booking.returnDate} (${booking.pricing.days} day${booking.pricing.days > 1 ? 's' : ''}). Pickup location: ${booking.pickupLocation}.`,
+        message: `Payment of ₹${payment.amount.toFixed(2)} received via ${payment.methodDetail}. Your ${booking.vehicleName} is confirmed for ${booking.pickupDate} to ${booking.returnDate} (${booking.pricing.days} day${booking.pricing.days > 1 ? 's' : ''}). Pickup Hub: ${booking.pickupLocation} -> Drop Hub: ${booking.returnLocation || booking.pickupLocation}.`,
         channels: ['in_app', 'email', 'sms'],
         metadata: {
           bookingId: booking.id,

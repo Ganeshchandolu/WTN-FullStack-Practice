@@ -6,6 +6,7 @@ const { PORTS } = require('../shared/config');
 const { JsonStore } = require('../shared/store');
 const { requireAuth, isInternalRequest } = require('../shared/auth');
 const { Router, sendJson, sendError, createHealthPayload } = require('../shared/http');
+const { isSmtpConfigured, sendNotificationEmail } = require('../shared/mailer');
 
 const store = new JsonStore('notification-db.json', () => ({
   notifications: [
@@ -55,6 +56,7 @@ router.get('/health', (req, res) => {
   sendJson(res, 200, createHealthPayload('NotificationService', PORTS.notification, {
     notificationsCount: db.notifications.length,
     unreadCount: db.notifications.filter((n) => !n.read).length,
+    emailSmtpConfigured: isSmtpConfigured(),
   }));
 });
 
@@ -84,7 +86,7 @@ router.get('/notifications', (req, res) => {
   sendJson(res, 200, { notifications: list });
 });
 
-router.post('/notifications', (req, res) => {
+router.post('/notifications', async (req, res) => {
   if (!isInternalRequest(req)) {
     const actor = requireAuth(req, res);
     if (!actor) return;
@@ -98,6 +100,23 @@ router.post('/notifications', (req, res) => {
     return sendError(res, 400, 'userId, title, and message are required.');
   }
 
+  const cleanChannels = Array.isArray(channels) && channels.length ? channels : ['in_app'];
+  let emailDelivery = { sent: false, mode: 'not_requested' };
+  if (cleanChannels.includes('email') && recipientEmail) {
+    try {
+      emailDelivery = await sendNotificationEmail({
+        to: recipientEmail,
+        subject: String(title).trim(),
+        message: String(message).trim(),
+        type,
+        metadata: metadata || {},
+      });
+    } catch (err) {
+      emailDelivery = { sent: false, mode: 'smtp_error', error: err.message };
+      console.warn(`[NotificationService] SMTP email failed for ${recipientEmail}:`, err.message);
+    }
+  }
+
   const notification = {
     id: `ntf-${crypto.randomUUID().slice(0, 8)}`,
     userId,
@@ -105,9 +124,10 @@ router.post('/notifications', (req, res) => {
     type,
     title: String(title).trim(),
     message: String(message).trim(),
-    channels: Array.isArray(channels) && channels.length ? channels : ['in_app'],
+    channels: cleanChannels,
     read: false,
     deliveryStatus: 'delivered',
+    emailDelivery,
     metadata: metadata || {},
     createdAt: new Date().toISOString(),
   };
@@ -116,7 +136,7 @@ router.post('/notifications', (req, res) => {
     db.notifications.unshift(notification);
   });
 
-  console.log(`[NotificationService] Dispatched [${notification.channels.join(', ')}] -> ${recipientEmail || userId}: ${notification.title}`);
+  console.log(`[NotificationService] Dispatched [${notification.channels.join(', ')}] (email: ${emailDelivery.mode}) -> ${recipientEmail || userId}: ${notification.title}`);
   sendJson(res, 201, { notification });
 });
 

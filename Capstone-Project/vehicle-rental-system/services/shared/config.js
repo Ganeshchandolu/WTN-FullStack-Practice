@@ -57,6 +57,14 @@ const SUPABASE_CONFIG = {
   anonKey: String(process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim(),
 };
 
+const SMTP_CONFIG = {
+  host: String(process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
+  port: Number(process.env.SMTP_PORT || 465),
+  user: String(process.env.GMAIL_USER || process.env.SMTP_USER || '').trim(),
+  pass: String(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').replace(/\s+/g, ''),
+  fromName: String(process.env.SMTP_FROM_NAME || 'Vehicle Rental Management System').trim(),
+};
+
 const ADDONS_CATALOG = {
   insurance: { id: 'insurance', name: 'Full Coverage Insurance', pricePerDay: 18, description: 'Zero-deductible collision & theft protection' },
   gps: { id: 'gps', name: 'GPS Navigation', pricePerDay: 8, description: 'Dedicated turn-by-turn navigation with live traffic' },
@@ -78,6 +86,7 @@ module.exports = {
   JWT_SECRET,
   INTERNAL_KEY,
   SUPABASE_CONFIG,
+  SMTP_CONFIG,
   ADDONS_CATALOG,
   TAX_RATE,
   LATE_FEE_MULTIPLIER,
