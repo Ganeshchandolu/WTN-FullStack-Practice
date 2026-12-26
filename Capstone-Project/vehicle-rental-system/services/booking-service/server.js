@@ -662,23 +662,54 @@ router.post('/bookings/:id/cancel', async (req, res) => {
   if (updated === 'forbidden') return sendError(res, 403, 'Forbidden.');
   if (updated === 'invalid_state') return sendError(res, 409, 'Only pending or confirmed bookings can be cancelled.');
 
+  let refundPayment = null;
+  if (updated.paymentId) {
+    try {
+      const refRes = await serviceRequest(
+        SERVICE_URLS.payment,
+        'POST',
+        `/internal/payments/${encodeURIComponent(updated.paymentId)}/refund`,
+        { body: { reason: `Automatic refund for cancelled booking ${updated.id}` } }
+      );
+      if (refRes.ok && refRes.data?.payment) {
+        refundPayment = refRes.data.payment;
+        store.update((db) => {
+          const b = db.bookings.find((item) => item.id === updated.id);
+          if (b) {
+            b.refundStatus = 'refunded';
+            b.refundAmount = refundPayment.amount;
+            b.refundedAt = refundPayment.refundedAt;
+          }
+        });
+        updated.refundStatus = 'refunded';
+        updated.refundAmount = refundPayment.amount;
+        updated.refundedAt = refundPayment.refundedAt;
+      }
+    } catch (err) {
+      console.warn('[BookingService] Refund warning:', err.message);
+    }
+  }
+
   try {
+    const refundNote = refundPayment
+      ? ` A full refund of ₹${Number(refundPayment.amount).toFixed(2)} has been initiated to ${refundPayment.methodDetail}.`
+      : '';
     await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
       body: {
         userId: updated.userId,
         recipientEmail: updated.customerEmail,
         type: 'booking_cancelled',
         title: `Booking Cancelled: ${updated.id}`,
-        message: `Your reservation for ${updated.vehicleName} (${updated.pickupDate} to ${updated.returnDate}) has been cancelled.`,
+        message: `Your reservation for ${updated.vehicleName} (${updated.pickupDate} to ${updated.returnDate}) has been cancelled.${refundNote}`,
         channels: ['in_app', 'email'],
-        metadata: { bookingId: updated.id },
+        metadata: { bookingId: updated.id, refunded: Boolean(refundPayment), refundAmount: refundPayment?.amount || 0 },
       },
     });
   } catch {
     // Non-blocking
   }
 
-  sendJson(res, 200, { booking: updated });
+  sendJson(res, 200, { booking: updated, refund: refundPayment });
 });
 
 router.post('/bookings/:id/feedback', async (req, res) => {

@@ -330,22 +330,18 @@ router.post('/payments', async (req, res) => {
   sendJson(res, 201, { payment });
 });
 
-router.post('/payments/:id/refund', async (req, res) => {
-  const admin = requireAdmin(req, res);
-  if (!admin) return;
-
+async function processRefund(paymentId, reason) {
   const updated = store.update((db) => {
-    const p = db.payments.find((item) => item.id === req.params.id);
+    const p = db.payments.find((item) => item.id === paymentId);
     if (!p) return null;
     if (p.status === 'refunded') return 'already_refunded';
     p.status = 'refunded';
     p.refundedAt = new Date().toISOString();
-    p.refundReason = String(req.body?.reason || 'Refund processed by administrator').trim();
+    p.refundReason = String(reason || 'Refund processed').trim();
     return p;
   });
 
-  if (!updated) return sendError(res, 404, 'Payment not found.');
-  if (updated === 'already_refunded') return sendError(res, 409, 'Payment is already refunded.');
+  if (!updated || updated === 'already_refunded') return updated;
 
   try {
     await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
@@ -363,6 +359,23 @@ router.post('/payments/:id/refund', async (req, res) => {
     // Non-blocking
   }
 
+  return updated;
+}
+
+router.post('/payments/:id/refund', async (req, res) => {
+  const admin = requireAdmin(req, res);
+  if (!admin) return;
+  const updated = await processRefund(req.params.id, req.body?.reason || 'Refund processed by administrator');
+  if (!updated) return sendError(res, 404, 'Payment not found.');
+  if (updated === 'already_refunded') return sendError(res, 409, 'Payment is already refunded.');
+  sendJson(res, 200, { payment: updated });
+});
+
+router.post('/internal/payments/:id/refund', async (req, res) => {
+  if (!isInternalRequest(req)) return sendError(res, 403, 'Internal service endpoint.');
+  const updated = await processRefund(req.params.id, req.body?.reason || 'Automatic refund on booking cancellation');
+  if (!updated) return sendError(res, 404, 'Payment not found.');
+  if (updated === 'already_refunded') return sendError(res, 409, 'Payment is already refunded.');
   sendJson(res, 200, { payment: updated });
 });
 

@@ -1413,7 +1413,11 @@
                 <div><div class="label">Included Miles</div><div class="value tabular">${b.pricing?.includedMiles || 0} mi</div></div>
               </div>
               <div class="booking-actions">
-                <div class="xs muted">${b.feedback ? `Rated ★ ${b.feedback.rating}.0 — "${esc(b.feedback.comment)}"` : ''}</div>
+                <div class="xs muted">
+                  ${b.status === 'cancelled' && (b.refundStatus === 'refunded' || b.paymentId)
+                    ? `<span class="badge badge-success">Refunded ${fmtMoney(b.refundAmount || b.pricing?.grandTotal)}</span>`
+                    : (b.feedback ? `Rated ★ ${b.feedback.rating}.0 — "${esc(b.feedback.comment)}"` : '')}
+                </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   ${b.status === 'pending_payment' ? `<button class="btn btn-success btn-sm" data-pay="${b.id}">${Icons.creditCard} Pay Now</button>` : ''}
                   ${b.paymentId ? `<button class="btn btn-outline btn-sm" data-invoice="${b.paymentId}">${Icons.receipt} Invoice</button>` : ''}
@@ -1434,8 +1438,18 @@
     document.querySelectorAll('[data-review]').forEach((btn) => { btn.onclick = () => openFeedbackModal(btn.dataset.review); });
     document.querySelectorAll('[data-cancel]').forEach((btn) => {
       btn.onclick = async () => {
-        if (!confirm(`Cancel booking ${btn.dataset.cancel}?`)) return;
-        try { await Api.cancelBooking(btn.dataset.cancel, 'Cancelled by user'); toast('Booking cancelled.', 'info'); renderView(); }
+        if (!confirm(`Cancel booking ${btn.dataset.cancel}? Any paid amount will be refunded automatically.`)) return;
+        try {
+          const res = await Api.cancelBooking(btn.dataset.cancel, 'Cancelled by user');
+          await refreshUnread();
+          toast(
+            res.refund
+              ? `Booking cancelled & ${fmtMoney(res.refund.amount)} refunded!`
+              : 'Booking cancelled.',
+            res.refund ? 'success' : 'info'
+          );
+          renderView();
+        }
         catch (err) { toast(err.message, 'error'); }
       };
     });
