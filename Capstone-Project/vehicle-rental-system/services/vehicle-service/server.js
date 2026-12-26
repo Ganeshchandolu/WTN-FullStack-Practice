@@ -310,15 +310,23 @@ router.get('/vehicles', async (req, res) => {
   let vehicles = store.read().vehicles;
 
   if (search) {
-    const q = search.toLowerCase();
-    vehicles = vehicles.filter(
-      (v) =>
-        v.make.toLowerCase().includes(q) ||
-        v.model.toLowerCase().includes(q) ||
-        v.category.toLowerCase().includes(q) ||
-        v.plateNumber.toLowerCase().includes(q) ||
-        v.location.toLowerCase().includes(q)
-    );
+    const tokens = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    vehicles = vehicles.filter((v) => {
+      const haystack = [
+        v.make,
+        v.model,
+        v.year,
+        v.category,
+        v.plateNumber,
+        v.location,
+        v.fuelType,
+        v.transmission,
+        ...(v.features || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((t) => haystack.includes(t));
+    });
   }
   if (category && category !== 'all') vehicles = vehicles.filter((v) => v.category.toLowerCase() === category.toLowerCase());
   if (transmission && transmission !== 'all') vehicles = vehicles.filter((v) => v.transmission.toLowerCase() === transmission.toLowerCase());

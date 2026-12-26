@@ -654,10 +654,15 @@
     document.getElementById('theme-dark').onclick = () => { STATE.darkMode = true; applyTheme(); renderSaasShell(); renderView(); };
 
     const gInput = document.getElementById('global-search-input');
+    gInput.oninput = () => {
+      STATE.filters.search = gInput.value;
+      const dashSearch = document.getElementById('f-search');
+      if (dashSearch) dashSearch.value = gInput.value;
+    };
     gInput.onkeydown = (e) => {
       if (e.key === 'Enter') {
         STATE.filters.search = gInput.value.trim();
-        if (!['dashboard', 'listing'].includes(STATE.view)) STATE.view = 'listing';
+        if (!['dashboard', 'listing'].includes(STATE.view)) STATE.view = 'dashboard';
         renderSaasShell();
         renderView();
       }
@@ -795,7 +800,13 @@
           </div>
 
           <div class="dash-cars-grid">
-            ${STATE.vehicles.slice(0, 6).map((v) => `
+            ${STATE.vehicles.length === 0 ? `
+              <div class="empty-state" style="grid-column:1 / -1;">
+                <h3>No matching vehicles found</h3>
+                <p>No vehicles matched "${esc(f.search || f.category)}". Try clearing or broadening your search.</p>
+                <button class="btn btn-outline" id="dash-reset-search">Show All Vehicles</button>
+              </div>
+            ` : (f.search ? STATE.vehicles : STATE.vehicles.slice(0, 6)).map((v) => `
               <article class="vehicle-card" style="${selected?.id === v.id ? 'border-color:var(--primary);box-shadow:0 0 0 2px rgba(37,99,235,0.16);' : ''}">
                 <div class="vehicle-visual" style="cursor:pointer;" data-inspect="${v.id}">
                   <div class="visual-top">
@@ -879,11 +890,30 @@
     document.getElementById('dash-search-form').onsubmit = (e) => {
       e.preventDefault();
       STATE.filters.search = document.getElementById('f-search').value.trim();
+      const gInputEl = document.getElementById('global-search-input');
+      if (gInputEl) gInputEl.value = STATE.filters.search;
       STATE.filters.pickupDate = document.getElementById('f-pickup').value;
       STATE.filters.returnDate = document.getElementById('f-return').value;
       STATE.filters.category = document.getElementById('f-category').value;
       renderView();
     };
+    const fSearchEl = document.getElementById('f-search');
+    if (fSearchEl) {
+      fSearchEl.oninput = () => {
+        STATE.filters.search = fSearchEl.value;
+        const gInputEl = document.getElementById('global-search-input');
+        if (gInputEl) gInputEl.value = fSearchEl.value;
+      };
+    }
+    const dashResetBtn = document.getElementById('dash-reset-search');
+    if (dashResetBtn) {
+      dashResetBtn.onclick = () => {
+        STATE.filters.search = '';
+        STATE.filters.category = 'all';
+        renderSaasShell();
+        renderView();
+      };
+    }
     document.querySelector('[data-goto="listing"]').onclick = () => navigate('listing');
     document.getElementById('btn-case-study').onclick = () => {
       STATE.caseStudy = { active: true, step: 0, bookingId: null };
