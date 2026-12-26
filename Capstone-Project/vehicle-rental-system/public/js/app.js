@@ -806,7 +806,7 @@
                 <p>No vehicles matched "${esc(f.search || f.category)}". Try clearing or broadening your search.</p>
                 <button class="btn btn-outline" id="dash-reset-search">Show All Vehicles</button>
               </div>
-            ` : (f.search ? STATE.vehicles : STATE.vehicles.slice(0, 6)).map((v) => `
+            ` : ((f.search || (f.category && f.category !== 'all')) ? STATE.vehicles : STATE.vehicles.slice(0, 9)).map((v) => `
               <article class="vehicle-card" style="${selected?.id === v.id ? 'border-color:var(--primary);box-shadow:0 0 0 2px rgba(37,99,235,0.16);' : ''}">
                 <div class="vehicle-visual" style="cursor:pointer;" data-inspect="${v.id}">
                   <div class="visual-top">

@@ -231,7 +231,7 @@ const store = new JsonStore('vehicle-db.json', () => ({
       deposit: 400,
       color: '#1E293B',
       imageUrl: '/images/veh-110.jpg',
-      location: 'Vijayawada',
+      location: 'Kurnool',
       mileage: 14120,
       status: 'maintenance',
       rating: 4.8,
@@ -242,6 +242,177 @@ const store = new JsonStore('vehicle-db.json', () => ({
     },
   ],
 }));
+
+const EXTRA_VEHICLES = [
+  // Sedans
+  {
+    id: 'veh-111', make: 'Honda', model: 'Civic Touring', year: 2025, category: 'Sedan',
+    plateNumber: 'AP-16-HC11', transmission: 'Automatic', fuelType: 'Petrol', seats: 5,
+    dailyRate: 3200, deposit: 5000, color: '#1D4ED8', imageUrl: '/images/veh-111.jpg',
+    location: 'Guntur', mileage: 7800, status: 'available', rating: 4.8, reviewCount: 14,
+    features: ['Sunroof', 'Bose Audio', 'Apple CarPlay', 'Honda Sensing'],
+    description: 'Sporty and refined sedan tailored for highway cruising across Andhra & Telangana.',
+    createdAt: '2026-02-18T10:00:00.000Z',
+  },
+  {
+    id: 'veh-112', make: 'Skoda', model: 'Superb L&K', year: 2024, category: 'Sedan',
+    plateNumber: 'TS-09-SK12', transmission: 'Automatic', fuelType: 'Petrol', seats: 5,
+    dailyRate: 4100, deposit: 6000, color: '#334155', imageUrl: '/images/veh-112.jpg',
+    location: 'Hyderabad', mileage: 11200, status: 'available', rating: 4.9, reviewCount: 12,
+    features: ['Ventilated Seats', 'Canton Sound', '3-Zone Climate', 'Matrix LED'],
+    description: 'Executive space and legroom ideal for business travel and airport pickups.',
+    createdAt: '2026-02-19T10:00:00.000Z',
+  },
+  {
+    id: 'veh-113', make: 'Maruti Suzuki', model: 'Ciaz Alpha', year: 2024, category: 'Sedan',
+    plateNumber: 'AP-39-CZ13', transmission: 'Automatic', fuelType: 'Hybrid', seats: 5,
+    dailyRate: 2400, deposit: 4000, color: '#2563EB', imageUrl: '/images/veh-113.jpg',
+    location: 'Rajahmundry', mileage: 16400, status: 'available', rating: 4.6, reviewCount: 19,
+    features: ['Smart Hybrid', 'Cruise Control', 'Rear AC Vents', 'Keyless Entry'],
+    description: 'Comfortable and economical hybrid sedan with generous rear cabin space.',
+    createdAt: '2026-02-20T10:00:00.000Z',
+  },
+  // SUVs
+  {
+    id: 'veh-114', make: 'Mahindra', model: 'XUV700 AX7', year: 2025, category: 'SUV',
+    plateNumber: 'AP-16-XV14', transmission: 'Automatic', fuelType: 'Diesel', seats: 7,
+    dailyRate: 3800, deposit: 6000, color: '#0F172A', imageUrl: '/images/veh-114.jpg',
+    location: 'Vijayawada', mileage: 9400, status: 'available', rating: 4.9, reviewCount: 22,
+    features: ['ADAS Level 2', 'Skyroof', '360° Camera', '7-Seater'],
+    description: 'Flagship 7-seater SUV with panoramic skyroof and dual HD screens.',
+    createdAt: '2026-02-21T10:00:00.000Z',
+  },
+  {
+    id: 'veh-115', make: 'Toyota', model: 'Fortuner Legender', year: 2025, category: 'SUV',
+    plateNumber: 'KA-01-FT15', transmission: 'Automatic', fuelType: 'Diesel', seats: 7,
+    dailyRate: 5200, deposit: 8000, color: '#1E293B', imageUrl: '/images/veh-115.jpg',
+    location: 'Bangalore', mileage: 13200, status: 'available', rating: 4.9, reviewCount: 27,
+    features: ['4x4', 'Ventilated Seats', 'JBL Audio', '7-Passenger'],
+    description: 'Commanding body-on-frame SUV built for ghats, highways, and family tours.',
+    createdAt: '2026-02-22T10:00:00.000Z',
+  },
+  {
+    id: 'veh-116', make: 'Tata', model: 'Harrier Fearless', year: 2024, category: 'SUV',
+    plateNumber: 'AP-31-HR16', transmission: 'Automatic', fuelType: 'Diesel', seats: 5,
+    dailyRate: 3400, deposit: 5500, color: '#059669', imageUrl: '/images/veh-116.jpg',
+    location: 'Visakhapatnam', mileage: 10800, status: 'available', rating: 4.7, reviewCount: 16,
+    features: ['5-Star Safety', 'Panoramic Sunroof', 'JBL 10-Speaker', 'ADAS'],
+    description: 'Bold 5-seater SUV with planted coastal highway dynamics and plush cabin.',
+    createdAt: '2026-02-23T10:00:00.000Z',
+  },
+  // Electric
+  {
+    id: 'veh-117', make: 'Tesla', model: 'Model Y Performance', year: 2025, category: 'Electric',
+    plateNumber: 'KA-03-EV17', transmission: 'Automatic', fuelType: 'Electric', seats: 5,
+    dailyRate: 6200, deposit: 9000, color: '#0F172A', imageUrl: '/images/veh-117.jpg',
+    location: 'Bangalore', mileage: 4100, status: 'available', rating: 5.0, reviewCount: 11,
+    features: ['Dual Motor AWD', 'Autopilot', 'Glass Roof', 'Fast Charging'],
+    description: 'All-electric crossover SUV delivering effortless acceleration and huge cargo space.',
+    createdAt: '2026-02-24T10:00:00.000Z',
+  },
+  {
+    id: 'veh-118', make: 'Tata', model: 'Nexon EV Max', year: 2025, category: 'Electric',
+    plateNumber: 'AP-16-EV18', transmission: 'Automatic', fuelType: 'Electric', seats: 5,
+    dailyRate: 2900, deposit: 4500, color: '#0D9488', imageUrl: '/images/veh-118.jpg',
+    location: 'Vijayawada', mileage: 6300, status: 'available', rating: 4.7, reviewCount: 18,
+    features: ['453 km Range', 'Ventilated Seats', 'Regen Braking', 'Fast Charge'],
+    description: 'India favorite compact electric SUV for silent, zero-emission city trips.',
+    createdAt: '2026-02-25T10:00:00.000Z',
+  },
+  {
+    id: 'veh-119', make: 'Hyundai', model: 'Ioniq 5', year: 2025, category: 'Electric',
+    plateNumber: 'TN-09-EV19', transmission: 'Automatic', fuelType: 'Electric', seats: 5,
+    dailyRate: 4900, deposit: 7000, color: '#475569', imageUrl: '/images/veh-119.jpg',
+    location: 'Chennai', mileage: 5200, status: 'available', rating: 4.9, reviewCount: 9,
+    features: ['631 km Range', '800V Ultra-Fast Charge', 'V2L Power', 'Bose Audio'],
+    description: 'Award-winning futuristic electric crossover with lounge-like flat floor interior.',
+    createdAt: '2026-02-26T10:00:00.000Z',
+  },
+  // Luxury
+  {
+    id: 'veh-120', make: 'Mercedes-Benz', model: 'E-Class E220d', year: 2025, category: 'Luxury',
+    plateNumber: 'TS-09-MB20', transmission: 'Automatic', fuelType: 'Diesel', seats: 5,
+    dailyRate: 7500, deposit: 12000, color: '#1E293B', imageUrl: '/images/veh-120.jpg',
+    location: 'Hyderabad', mileage: 7100, status: 'available', rating: 4.9, reviewCount: 15,
+    features: ['Burmester Sound', 'Air Suspension', 'Rear Recliner', 'Ambient Lighting'],
+    description: 'Long-wheelbase luxury sedan crafted for chauffeur-grade comfort.',
+    createdAt: '2026-02-27T10:00:00.000Z',
+  },
+  {
+    id: 'veh-121', make: 'Porsche', model: 'Panamera Platinum', year: 2025, category: 'Luxury',
+    plateNumber: 'MH-12-PP21', transmission: 'Automatic', fuelType: 'Petrol', seats: 4,
+    dailyRate: 11500, deposit: 15000, color: '#334155', imageUrl: '/images/veh-121.jpg',
+    location: 'Pune', mileage: 3800, status: 'available', rating: 5.0, reviewCount: 8,
+    features: ['PDK Transmission', 'Sport Chrono', 'Bose Surround', 'Adaptive Air'],
+    description: 'Grand touring sports luxury sedan with unmistakable Porsche precision.',
+    createdAt: '2026-02-28T10:00:00.000Z',
+  },
+  {
+    id: 'veh-122', make: 'Jaguar', model: 'XF R-Dynamic', year: 2024, category: 'Luxury',
+    plateNumber: 'TN-01-JG22', transmission: 'Automatic', fuelType: 'Petrol', seats: 5,
+    dailyRate: 6800, deposit: 10000, color: '#0F172A', imageUrl: '/images/veh-122.jpg',
+    location: 'Chennai', mileage: 9900, status: 'available', rating: 4.8, reviewCount: 10,
+    features: ['Meridian Audio', 'Windsor Leather', 'Pivi Pro', '360° Camera'],
+    description: 'British luxury executive sedan blending agile handling with timeless poise.',
+    createdAt: '2026-03-01T10:00:00.000Z',
+  },
+  // Compact
+  {
+    id: 'veh-123', make: 'Maruti Suzuki', model: 'Swift ZXi+', year: 2025, category: 'Compact',
+    plateNumber: 'AP-07-SW23', transmission: 'Automatic', fuelType: 'Petrol', seats: 5,
+    dailyRate: 1800, deposit: 3000, color: '#DC2626', imageUrl: '/images/veh-123.jpg',
+    location: 'Guntur', mileage: 12100, status: 'available', rating: 4.6, reviewCount: 31,
+    features: ['25 km/l Mileage', 'Wireless CarPlay', '6 Airbags', 'Auto Climate'],
+    description: 'Peppy, ultra-efficient city hatchback easy to park anywhere.',
+    createdAt: '2026-03-02T10:00:00.000Z',
+  },
+  {
+    id: 'veh-124', make: 'Hyundai', model: 'i20 N Line', year: 2025, category: 'Compact',
+    plateNumber: 'AP-05-I24', transmission: 'Automatic', fuelType: 'Petrol', seats: 5,
+    dailyRate: 2100, deposit: 3500, color: '#2563EB', imageUrl: '/images/veh-124.jpg',
+    location: 'Kakinada', mileage: 8400, status: 'available', rating: 4.7, reviewCount: 17,
+    features: ['Paddle Shifters', 'Sunroof', 'Bose Audio', 'Turbo Petrol'],
+    description: 'Sport-tuned compact hatchback with crisp turbo response and twin exhaust.',
+    createdAt: '2026-03-03T10:00:00.000Z',
+  },
+  {
+    id: 'veh-125', make: 'Tata', model: 'Altroz XZ+', year: 2024, category: 'Compact',
+    plateNumber: 'TS-03-AL25', transmission: 'Manual', fuelType: 'Petrol', seats: 5,
+    dailyRate: 1950, deposit: 3000, color: '#4F46E5', imageUrl: '/images/veh-125.jpg',
+    location: 'Warangal', mileage: 14500, status: 'available', rating: 4.6, reviewCount: 14,
+    features: ['5-Star NCAP', 'Harman Audio', '90° Doors', 'Cruise Control'],
+    description: 'Safe, spacious premium hatchback suited for everyday city and intercity trips.',
+    createdAt: '2026-03-04T10:00:00.000Z',
+  },
+  // Vans
+  {
+    id: 'veh-126', make: 'Toyota', model: 'Innova Hycross ZX', year: 2025, category: 'Van',
+    plateNumber: 'AP-16-IN26', transmission: 'Automatic', fuelType: 'Hybrid', seats: 7,
+    dailyRate: 4400, deposit: 6500, color: '#64748B', imageUrl: '/images/veh-126.jpg',
+    location: 'Vijayawada', mileage: 8900, status: 'available', rating: 4.9, reviewCount: 25,
+    features: ['Ottoman Captain Seats', 'Strong Hybrid', 'Panoramic Sunroof', 'ADAS'],
+    description: 'Ultra-smooth 7-seater hybrid MPV with ottoman lounge seats for family pilgrimages.',
+    createdAt: '2026-03-05T10:00:00.000Z',
+  },
+  {
+    id: 'veh-127', make: 'Kia', model: 'Carnival Limousine', year: 2025, category: 'Van',
+    plateNumber: 'TS-09-KC27', transmission: 'Automatic', fuelType: 'Diesel', seats: 7,
+    dailyRate: 5800, deposit: 8500, color: '#334155', imageUrl: '/images/veh-127.jpg',
+    location: 'Hyderabad', mileage: 6200, status: 'available', rating: 4.9, reviewCount: 13,
+    features: ['VIP Lounge Seats', 'Dual Sunroof', 'Power Sliding Doors', 'Bose 12-Speaker'],
+    description: 'Executive luxury MPV offering business-class travel for groups and families.',
+    createdAt: '2026-03-06T10:00:00.000Z',
+  },
+  {
+    id: 'veh-128', make: 'Mercedes-Benz', model: 'V-Class Marco Polo', year: 2024, category: 'Van',
+    plateNumber: 'AP-03-VC28', transmission: 'Automatic', fuelType: 'Diesel', seats: 7,
+    dailyRate: 5400, deposit: 8000, color: '#475569', imageUrl: '/images/veh-128.jpg',
+    location: 'Tirupati', mileage: 11700, status: 'available', rating: 4.8, reviewCount: 11,
+    features: ['7-Passenger Lounge', 'Dual Sliding Doors', 'Rear Climate', 'Burmester Audio'],
+    description: 'Premium Mercedes passenger van ideal for Tirupati group trips and corporate shuttles.',
+    createdAt: '2026-03-07T10:00:00.000Z',
+  },
+];
 
 const DEFAULT_VEHICLE_IMAGES = {
   'veh-101': '/images/veh-101.jpg',
@@ -256,10 +427,18 @@ const DEFAULT_VEHICLE_IMAGES = {
   'veh-110': '/images/veh-110.jpg',
 };
 
-// Backfill imageUrl for existing persisted vehicle records
+// Backfill imageUrl and add new fleet vehicles if missing in persisted vehicle-db.json
 store.update((db) => {
   let changed = false;
-  for (const v of db.vehicles || []) {
+  if (!Array.isArray(db.vehicles)) db.vehicles = [];
+  const existingIds = new Set(db.vehicles.map((v) => v.id));
+  for (const extra of EXTRA_VEHICLES) {
+    if (!existingIds.has(extra.id)) {
+      db.vehicles.push(extra);
+      changed = true;
+    }
+  }
+  for (const v of db.vehicles) {
     if (!v.imageUrl && DEFAULT_VEHICLE_IMAGES[v.id]) {
       v.imageUrl = DEFAULT_VEHICLE_IMAGES[v.id];
       changed = true;
