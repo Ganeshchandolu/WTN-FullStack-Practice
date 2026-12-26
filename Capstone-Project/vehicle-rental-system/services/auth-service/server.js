@@ -1,0 +1,635 @@
+'use strict';
+
+const http = require('node:http');
+const crypto = require('node:crypto');
+const { PORTS, SERVICE_URLS } = require('../shared/config');
+const { JsonStore } = require('../shared/store');
+const { hashPassword, verifyPassword, signToken, requireAuth } = require('../shared/auth');
+const { Router, sendJson, sendError, createHealthPayload } = require('../shared/http');
+const { serviceRequest } = require('../shared/client');
+const { isSupabaseConfigured, sendSupabaseOtp, verifySupabaseOtp, verifySupabaseAccessToken } = require('../shared/supabase-auth');
+
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+function hashOtp(target, code) {
+  return crypto.createHash('sha256').update(`${target}:${code}`).digest('hex');
+}
+
+function generateSixDigitOtp() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+function normalizePhone(phone) {
+  return String(phone || '').replace(/[^\d+]/g, '').trim();
+}
+
+function nameFromIdentifier(channel, email, phone) {
+  if (channel === 'sms' && phone) return `Driver ${phone.slice(-4)}`;
+  const local = String(email || '').split('@')[0] || 'Customer';
+  const cleaned = local.replace(/[._-]+/g, ' ').trim();
+  if (!cleaned) return 'Customer';
+  return cleaned.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 50);
+}
+
+const store = new JsonStore('auth-db.json', () => ({
+  accounts: [
+    {
+      id: 'usr-admin-1',
+      email: 'admin@driveflow.io',
+      passwordHash: hashPassword('Admin@123'),
+      role: 'admin',
+      fullName: 'Elena Vance',
+      createdAt: '2026-01-10T09:00:00.000Z',
+    },
+    {
+      id: 'usr-cust-1',
+      email: 'alex@driveflow.io',
+      passwordHash: hashPassword('Customer@123'),
+      role: 'customer',
+      fullName: 'Alex Rivera',
+      createdAt: '2026-02-14T11:30:00.000Z',
+    },
+    {
+      id: 'usr-cust-2',
+      email: 'maya@driveflow.io',
+      passwordHash: hashPassword('Customer@123'),
+      role: 'customer',
+      fullName: 'Maya Chen',
+      createdAt: '2026-03-02T15:15:00.000Z',
+    },
+  ],
+}));
+
+const router = new Router();
+
+router.get('/health', (req, res) => {
+  const db = store.read();
+  sendJson(res, 200, createHealthPayload('AuthService', PORTS.auth, {
+    accountsCount: db.accounts.length,
+    supabaseConfigured: isSupabaseConfigured(),
+    dependencies: ['UserService', 'NotificationService'],
+  }));
+});
+
+router.get('/supabase/status', (req, res) => {
+  const configured = isSupabaseConfigured();
+  sendJson(res, 200, {
+    configured,
+    mode: configured ? 'supabase' : 'dev_fallback',
+    channels: ['email', 'sms'],
+    expiresMinutes: OTP_TTL_MS / 60000,
+    resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
+  });
+});
+
+router.post('/supabase/otp/request', async (req, res) => {
+  const { channel = 'email', email = '', phone = '', fullName = '' } = req.body || {};
+  const cleanChannel = channel === 'sms' ? 'sms' : 'email';
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPhone = normalizePhone(phone);
+  const cleanName = String(fullName || '').trim();
+
+  if (cleanChannel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return sendError(res, 400, 'Please enter a valid email address.');
+  }
+  if (cleanChannel === 'sms' && !/^\+\d{8,15}$/.test(cleanPhone)) {
+    return sendError(res, 400, 'Please enter a valid phone number with country code (e.g. +919876543210 or +15551234567).');
+  }
+
+  const target = cleanChannel === 'sms' ? cleanPhone : cleanEmail;
+  const now = Date.now();
+  const db = store.read();
+  const otps = Array.isArray(db.otps) ? db.otps : [];
+  const recent = otps
+    .filter((o) => o.target === target && !o.used)
+    .sort((a, b) => b.createdAtMs - a.createdAtMs)[0];
+
+  if (recent && now - recent.createdAtMs < OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - recent.createdAtMs)) / 1000);
+    return sendError(res, 429, `Please wait ${waitSec}s before requesting another OTP.`);
+  }
+
+  const existingAccount = db.accounts.find((a) =>
+    cleanChannel === 'sms' ? a.phone === cleanPhone : a.email === cleanEmail
+  );
+
+  if (isSupabaseConfigured()) {
+    try {
+      await sendSupabaseOtp({
+        channel: cleanChannel,
+        email: cleanEmail,
+        phone: cleanPhone,
+        fullName: cleanName || existingAccount?.fullName || '',
+      });
+
+      // Track cooldown timestamp only (Supabase verifies the actual OTP)
+      store.update((state) => {
+        if (!Array.isArray(state.otps)) state.otps = [];
+        state.otps = state.otps.filter((o) => o.expiresAtMs > now && o.target !== target);
+        state.otps.push({
+          id: `supa-${crypto.randomUUID().slice(0, 8)}`,
+          target,
+          channel: cleanChannel,
+          provider: 'supabase',
+          fullName: cleanName || existingAccount?.fullName || nameFromIdentifier(cleanChannel, cleanEmail, cleanPhone),
+          createdAtMs: now,
+          expiresAtMs: now + OTP_TTL_MS,
+          used: false,
+        });
+      });
+
+      return sendJson(res, 200, {
+        channel: cleanChannel,
+        target,
+        existingAccount: Boolean(existingAccount),
+        provider: 'supabase',
+        otpSent: true,
+        expiresInSeconds: OTP_TTL_MS / 1000,
+        resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
+        message: cleanChannel === 'sms'
+          ? `Verification code sent via Supabase SMS to ${cleanPhone}.`
+          : `Verification code sent via Supabase Email to ${cleanEmail}.`,
+      });
+    } catch (err) {
+      return sendError(res, err.statusCode || 502, `Supabase OTP Error: ${err.message}`);
+    }
+  }
+
+  // Dev fallback when SUPABASE_URL / SUPABASE_ANON_KEY are not yet configured in .env
+  const code = generateSixDigitOtp();
+  store.update((state) => {
+    if (!Array.isArray(state.otps)) state.otps = [];
+    state.otps = state.otps.filter((o) => o.expiresAtMs > now && o.target !== target);
+    state.otps.push({
+      id: `otp-${crypto.randomUUID().slice(0, 8)}`,
+      target,
+      channel: cleanChannel,
+      provider: 'dev_fallback',
+      fullName: cleanName || existingAccount?.fullName || nameFromIdentifier(cleanChannel, cleanEmail, cleanPhone),
+      codeHash: hashOtp(target, code),
+      attempts: 0,
+      used: false,
+      createdAtMs: now,
+      expiresAtMs: now + OTP_TTL_MS,
+    });
+  });
+
+  console.log(`[AuthService Supabase OTP Dev Fallback] ${cleanChannel.toUpperCase()} ${target} -> ${code}`);
+
+  sendJson(res, 200, {
+    channel: cleanChannel,
+    target,
+    existingAccount: Boolean(existingAccount),
+    provider: 'dev_fallback',
+    otpSent: false,
+    devOtp: code,
+    expiresInSeconds: OTP_TTL_MS / 1000,
+    resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
+    message: 'Supabase keys are not configured in .env yet. Use the development OTP code below to test login.',
+  });
+});
+
+router.post('/supabase/otp/verify', async (req, res) => {
+  const { channel = 'email', email = '', phone = '', otp = '', fullName = '' } = req.body || {};
+  const cleanChannel = channel === 'sms' ? 'sms' : 'email';
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPhone = normalizePhone(phone);
+  const cleanOtp = String(otp || '').replace(/\D/g, '').trim();
+
+  if (cleanChannel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return sendError(res, 400, 'Please provide a valid email address.');
+  }
+  if (cleanChannel === 'sms' && !/^\+\d{8,15}$/.test(cleanPhone)) {
+    return sendError(res, 400, 'Please provide a valid phone number with country code.');
+  }
+  if (!/^\d{6,8}$/.test(cleanOtp)) {
+    return sendError(res, 400, 'Please enter a valid 6-to-8-digit OTP code.');
+  }
+
+  const target = cleanChannel === 'sms' ? cleanPhone : cleanEmail;
+  let verifiedName = String(fullName || '').trim();
+  let supabaseUserId = null;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supaRes = await verifySupabaseOtp({
+        channel: cleanChannel,
+        email: cleanEmail,
+        phone: cleanPhone,
+        token: cleanOtp,
+      });
+      supabaseUserId = supaRes.user?.id || null;
+      verifiedName = verifiedName || supaRes.user?.user_metadata?.full_name || '';
+      store.update((state) => {
+        if (Array.isArray(state.otps)) {
+          state.otps = state.otps.filter((o) => o.target !== target);
+        }
+      });
+    } catch (err) {
+      return sendError(res, err.statusCode || 401, `Supabase OTP verification failed: ${err.message}`);
+    }
+  } else {
+    const now = Date.now();
+    const check = store.update((state) => {
+      if (!Array.isArray(state.otps)) state.otps = [];
+      const record = state.otps.find((o) => o.target === target && !o.used && o.provider === 'dev_fallback');
+      if (!record) return { error: 'No active OTP found. Please request a new code.', status: 400 };
+      if (record.expiresAtMs < now) {
+        state.otps = state.otps.filter((o) => o.id !== record.id);
+        return { error: 'This OTP has expired. Please request a new code.', status: 400 };
+      }
+      if (record.attempts >= OTP_MAX_ATTEMPTS) {
+        state.otps = state.otps.filter((o) => o.id !== record.id);
+        return { error: 'Too many invalid attempts. Please request a new code.', status: 429 };
+      }
+
+      const expected = Buffer.from(record.codeHash, 'hex');
+      const actual = Buffer.from(hashOtp(target, cleanOtp), 'hex');
+      const match = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+      if (!match) {
+        record.attempts += 1;
+        const left = Math.max(0, OTP_MAX_ATTEMPTS - record.attempts);
+        if (left === 0) {
+          state.otps = state.otps.filter((o) => o.id !== record.id);
+          return { error: 'Invalid OTP. Maximum attempts reached; request a new code.', status: 429 };
+        }
+        return { error: `Invalid OTP code. ${left} attempt${left === 1 ? '' : 's'} remaining.`, status: 401 };
+      }
+
+      record.used = true;
+      const savedName = record.fullName;
+      state.otps = state.otps.filter((o) => o.id !== record.id);
+      return { ok: true, savedName };
+    });
+
+    if (!check.ok) return sendError(res, check.status || 400, check.error);
+    verifiedName = verifiedName || check.savedName || '';
+  }
+
+  let account = store.read().accounts.find((a) =>
+    cleanChannel === 'sms' ? a.phone === cleanPhone : a.email === cleanEmail
+  );
+  let isNewUser = false;
+  let profile = null;
+
+  if (!account) {
+    isNewUser = true;
+    const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
+    const resolvedName = verifiedName || nameFromIdentifier(cleanChannel, cleanEmail, cleanPhone);
+    const resolvedEmail = cleanEmail || `${cleanPhone.replace(/\D/g, '')}@phone.rental.local`;
+    const createdAt = new Date().toISOString();
+
+    account = {
+      id: userId,
+      email: resolvedEmail,
+      phone: cleanPhone || '',
+      passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+      role: 'customer',
+      fullName: resolvedName,
+      authProvider: 'supabase_otp',
+      supabaseUserId,
+      createdAt,
+    };
+
+    store.update((state) => {
+      state.accounts.push(account);
+    });
+
+    profile = {
+      id: userId,
+      fullName: resolvedName,
+      email: resolvedEmail,
+      phone: cleanPhone || '',
+      driverLicense: '',
+      address: '',
+      role: 'customer',
+      status: 'active',
+      createdAt,
+    };
+
+    try {
+      const userRes = await serviceRequest(SERVICE_URLS.user, 'POST', '/users', { body: profile });
+      if (userRes.ok && userRes.data?.user) profile = userRes.data.user;
+    } catch (err) {
+      console.warn('[AuthService Supabase OTP] UserService sync warning:', err.message);
+    }
+
+    try {
+      await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
+        body: {
+          userId,
+          recipientEmail: resolvedEmail,
+          type: 'account_welcome',
+          title: 'Welcome to Vehicle Rental Management System!',
+          message: `Hi ${resolvedName}, your account has been verified with Supabase ${cleanChannel.toUpperCase()} OTP. Browse our fleet and book anytime.`,
+          channels: ['in_app', cleanChannel === 'sms' ? 'sms' : 'email'],
+        },
+      });
+    } catch (err) {
+      console.warn('[AuthService Supabase OTP] NotificationService warning:', err.message);
+    }
+  } else {
+    profile = {
+      id: account.id,
+      email: account.email,
+      phone: account.phone || cleanPhone || '',
+      fullName: account.fullName,
+      role: account.role,
+      status: 'active',
+      createdAt: account.createdAt,
+    };
+    try {
+      const userRes = await serviceRequest(SERVICE_URLS.user, 'GET', `/users/${encodeURIComponent(account.id)}`);
+      if (userRes.ok && userRes.data?.user) {
+        profile = userRes.data.user;
+        if (profile.status === 'suspended') {
+          return sendError(res, 403, 'Your account has been suspended. Please contact support.');
+        }
+      }
+    } catch (err) {
+      console.warn('[AuthService Supabase OTP] Could not fetch UserService profile:', err.message);
+    }
+  }
+
+  const token = signToken({
+    sub: account.id,
+    email: account.email,
+    role: account.role,
+    fullName: profile.fullName || account.fullName,
+    authProvider: 'supabase_otp',
+  });
+
+  sendJson(res, isNewUser ? 201 : 200, { token, user: profile, isNewUser });
+});
+
+router.post('/supabase/session', async (req, res) => {
+  const { accessToken } = req.body || {};
+  if (!accessToken || typeof accessToken !== 'string') {
+    return sendError(res, 400, 'Supabase access token is required.');
+  }
+  if (!isSupabaseConfigured()) {
+    return sendError(res, 503, 'Supabase is not configured on the server.');
+  }
+
+  let supaUser;
+  try {
+    supaUser = await verifySupabaseAccessToken(accessToken);
+  } catch (err) {
+    return sendError(res, err.statusCode || 401, err.message);
+  }
+
+  const cleanEmail = String(supaUser.email || '').trim().toLowerCase();
+  const cleanPhone = normalizePhone(supaUser.phone || '');
+  const metaName = String(supaUser.user_metadata?.full_name || '').trim();
+
+  let account = store.read().accounts.find((a) =>
+    (cleanEmail && a.email === cleanEmail) || (cleanPhone && a.phone === cleanPhone)
+  );
+  let isNewUser = false;
+  let profile = null;
+
+  if (!account) {
+    isNewUser = true;
+    const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
+    const resolvedName = metaName || nameFromIdentifier(cleanEmail ? 'email' : 'sms', cleanEmail, cleanPhone);
+    const resolvedEmail = cleanEmail || `${cleanPhone.replace(/\D/g, '')}@phone.rental.local`;
+    const createdAt = new Date().toISOString();
+
+    account = {
+      id: userId,
+      email: resolvedEmail,
+      phone: cleanPhone || '',
+      passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+      role: 'customer',
+      fullName: resolvedName,
+      authProvider: 'supabase_magic_link',
+      supabaseUserId: supaUser.id,
+      createdAt,
+    };
+
+    store.update((state) => {
+      state.accounts.push(account);
+    });
+
+    profile = {
+      id: userId,
+      fullName: resolvedName,
+      email: resolvedEmail,
+      phone: cleanPhone || '',
+      driverLicense: '',
+      address: '',
+      role: 'customer',
+      status: 'active',
+      createdAt,
+    };
+
+    try {
+      const userRes = await serviceRequest(SERVICE_URLS.user, 'POST', '/users', { body: profile });
+      if (userRes.ok && userRes.data?.user) profile = userRes.data.user;
+    } catch (err) {
+      console.warn('[AuthService Supabase Link] UserService sync warning:', err.message);
+    }
+
+    try {
+      await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
+        body: {
+          userId,
+          recipientEmail: resolvedEmail,
+          type: 'account_welcome',
+          title: 'Welcome to Vehicle Rental Management System!',
+          message: `Hi ${resolvedName}, your email has been verified via Supabase Sign-In. Browse our fleet and book anytime.`,
+          channels: ['in_app', 'email'],
+        },
+      });
+    } catch (err) {
+      console.warn('[AuthService Supabase Link] NotificationService warning:', err.message);
+    }
+  } else {
+    profile = {
+      id: account.id,
+      email: account.email,
+      phone: account.phone || cleanPhone || '',
+      fullName: account.fullName,
+      role: account.role,
+      status: 'active',
+      createdAt: account.createdAt,
+    };
+    try {
+      const userRes = await serviceRequest(SERVICE_URLS.user, 'GET', `/users/${encodeURIComponent(account.id)}`);
+      if (userRes.ok && userRes.data?.user) {
+        profile = userRes.data.user;
+        if (profile.status === 'suspended') {
+          return sendError(res, 403, 'Your account has been suspended. Please contact support.');
+        }
+      }
+    } catch (err) {
+      console.warn('[AuthService Supabase Link] Could not fetch UserService profile:', err.message);
+    }
+  }
+
+  const token = signToken({
+    sub: account.id,
+    email: account.email,
+    role: account.role,
+    fullName: profile.fullName || account.fullName,
+    authProvider: 'supabase_magic_link',
+  });
+
+  sendJson(res, isNewUser ? 201 : 200, { token, user: profile, isNewUser });
+});
+
+router.post('/register', async (req, res) => {
+  const { fullName, email, password, phone = '', driverLicense = '', address = '' } = req.body || {};
+  const cleanName = String(fullName || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '');
+
+  if (cleanName.length < 2) return sendError(res, 400, 'Please enter your full name (at least 2 characters).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return sendError(res, 400, 'Please provide a valid email address.');
+  if (cleanPassword.length < 6) return sendError(res, 400, 'Password must be at least 6 characters long.');
+
+  const existing = store.read().accounts.find((a) => a.email === cleanEmail);
+  if (existing) return sendError(res, 409, 'An account with this email address already exists.');
+
+  const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
+  const now = new Date().toISOString();
+  const account = {
+    id: userId,
+    email: cleanEmail,
+    passwordHash: hashPassword(cleanPassword),
+    role: 'customer',
+    fullName: cleanName,
+    createdAt: now,
+  };
+
+  store.update((db) => {
+    db.accounts.push(account);
+  });
+
+  let profile = {
+    id: userId,
+    fullName: cleanName,
+    email: cleanEmail,
+    phone: String(phone || '').trim(),
+    driverLicense: String(driverLicense || '').trim(),
+    address: String(address || '').trim(),
+    role: 'customer',
+    status: 'active',
+    createdAt: now,
+  };
+
+  try {
+    const userRes = await serviceRequest(SERVICE_URLS.user, 'POST', '/users', { body: profile });
+    if (userRes.ok && userRes.data?.user) {
+      profile = userRes.data.user;
+    }
+  } catch (err) {
+    console.warn('[AuthService] UserService sync warning:', err.message);
+  }
+
+  try {
+    await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
+      body: {
+        userId,
+        recipientEmail: cleanEmail,
+        type: 'account_welcome',
+        title: 'Welcome to DriveFlow!',
+        message: `Hi ${cleanName}, your DriveFlow customer account is ready. Browse our fleet and book your next trip in seconds.`,
+        channels: ['in_app', 'email'],
+      },
+    });
+  } catch (err) {
+    console.warn('[AuthService] NotificationService warning:', err.message);
+  }
+
+  const token = signToken({ sub: userId, email: cleanEmail, role: 'customer', fullName: cleanName });
+  sendJson(res, 201, { token, user: profile });
+});
+
+router.post('/login', async (req, res) => {
+  const { email, password } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '');
+
+  if (!cleanEmail || !cleanPassword) {
+    return sendError(res, 400, 'Email and password are required.');
+  }
+
+  const account = store.read().accounts.find((a) => a.email === cleanEmail);
+  if (!account || !verifyPassword(cleanPassword, account.passwordHash)) {
+    return sendError(res, 401, 'Invalid email or password.');
+  }
+
+  let profile = {
+    id: account.id,
+    email: account.email,
+    fullName: account.fullName,
+    role: account.role,
+    status: 'active',
+    createdAt: account.createdAt,
+  };
+
+  try {
+    const userRes = await serviceRequest(SERVICE_URLS.user, 'GET', `/users/${encodeURIComponent(account.id)}`);
+    if (userRes.ok && userRes.data?.user) {
+      profile = userRes.data.user;
+      if (profile.status === 'suspended') {
+        return sendError(res, 403, 'Your account has been suspended. Please contact support.');
+      }
+    }
+  } catch (err) {
+    console.warn('[AuthService] Could not fetch UserService profile:', err.message);
+  }
+
+  const token = signToken({
+    sub: account.id,
+    email: account.email,
+    role: account.role,
+    fullName: profile.fullName || account.fullName,
+  });
+
+  sendJson(res, 200, { token, user: profile });
+});
+
+router.get('/verify', (req, res) => {
+  const auth = requireAuth(req, res);
+  if (!auth) return;
+  sendJson(res, 200, {
+    valid: true,
+    user: { id: auth.sub, email: auth.email, role: auth.role, fullName: auth.fullName },
+  });
+});
+
+router.get('/me', async (req, res) => {
+  const auth = requireAuth(req, res);
+  if (!auth) return;
+
+  try {
+    const userRes = await serviceRequest(SERVICE_URLS.user, 'GET', `/users/${encodeURIComponent(auth.sub)}`);
+    if (userRes.ok && userRes.data?.user) {
+      return sendJson(res, 200, { user: userRes.data.user });
+    }
+  } catch {
+    // Fallback to token claims
+  }
+
+  const account = store.read().accounts.find((a) => a.id === auth.sub);
+  if (!account) return sendError(res, 404, 'Account not found.');
+  sendJson(res, 200, {
+    user: {
+      id: account.id,
+      email: account.email,
+      fullName: account.fullName,
+      role: account.role,
+      status: 'active',
+      createdAt: account.createdAt,
+    },
+  });
+});
+
+const server = http.createServer((req, res) => router.handle(req, res));
+server.listen(PORTS.auth, '127.0.0.1', () => {
+  console.log(`[AuthService] running on http://127.0.0.1:${PORTS.auth}`);
+});

@@ -1,0 +1,21 @@
+{
+  "name": "driveflow-vehicle-rental-microservices",
+  "version": "1.0.0",
+  "description": "Online Vehicle Rental Management System built with 6 independent microservices, an API Gateway, and a responsive web frontend.",
+  "main": "start.js",
+  "scripts": {
+    "start": "node start.js",
+    "dev": "node start.js",
+    "test": "node tests/e2e-test.js",
+    "service:auth": "node services/auth-service/server.js",
+    "service:user": "node services/user-service/server.js",
+    "service:vehicle": "node services/vehicle-service/server.js",
+    "service:booking": "node services/booking-service/server.js",
+    "service:payment": "node services/payment-service/server.js",
+    "service:notification": "node services/notification-service/server.js",
+    "service:gateway": "node services/api-gateway/server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

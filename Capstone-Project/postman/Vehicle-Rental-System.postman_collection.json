@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "Vehicle Rental Management System - Capstone",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check (All 6 Microservices)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "Customer Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"alex@driveflow.io\", \"password\": \"Customer@123\"}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "Search Available Vehicles (3 Days)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/vehicles?pickupDate=2027-01-10&returnDate=2027-01-13&onlyAvailable=true"
+      }
+    },
+    {
+      "name": "Quote 3-Day Rental",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleId\": \"veh-101\", \"pickupDate\": \"2027-01-10\", \"returnDate\": \"2027-01-13\", \"addons\": [\"insurance\"]}"
+        },
+        "url": "{{baseUrl}}/api/bookings/quote"
+      }
+    },
+    {
+      "name": "Create Booking",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"vehicleId\": \"veh-101\", \"pickupDate\": \"2027-01-10\", \"returnDate\": \"2027-01-13\", \"addons\": [\"insurance\"]}"
+        },
+        "url": "{{baseUrl}}/api/bookings"
+      }
+    },
+    {
+      "name": "Make Payment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"bookingId\": \"BK-2026-1004\", \"method\": \"card\"}"
+        },
+        "url": "{{baseUrl}}/api/payments"
+      }
+    },
+    {
+      "name": "Get Confirmation Notifications",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/notifications"
+      }
+    }
+  ]
+}
