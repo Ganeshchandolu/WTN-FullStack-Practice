@@ -148,7 +148,10 @@ router.put('/users/:id', (req, res) => {
     return sendError(res, 403, 'You can only update your own profile.');
   }
 
-  const { fullName, phone, driverLicense, address } = req.body || {};
+  const { fullName, phone, driverLicense, address, avatarUrl } = req.body || {};
+  if (avatarUrl !== undefined && String(avatarUrl).length > 700000) {
+    return sendError(res, 400, 'Profile photo is too large. Please choose a smaller image.');
+  }
   const updated = store.update((db) => {
     const user = db.users.find((u) => u.id === req.params.id);
     if (!user) return null;
@@ -158,6 +161,7 @@ router.put('/users/:id', (req, res) => {
     if (phone !== undefined) user.phone = String(phone).trim();
     if (driverLicense !== undefined) user.driverLicense = String(driverLicense).trim();
     if (address !== undefined) user.address = String(address).trim();
+    if (avatarUrl !== undefined) user.avatarUrl = String(avatarUrl).trim();
     user.updatedAt = new Date().toISOString();
     return user;
   });

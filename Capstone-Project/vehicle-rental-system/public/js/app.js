@@ -153,6 +153,17 @@
     return `<img src="${esc(url)}" alt="${alt}" class="${cls}" loading="lazy" onerror="this.style.display='none';" />`;
   }
 
+  function userAvatarHtml(user, extraClass = '') {
+    const isAdmin = user?.role === 'admin';
+    const initials = user
+      ? (user.fullName || user.email || 'U').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+      : 'G';
+    if (user?.avatarUrl) {
+      return `<span class="avatar ${isAdmin ? 'admin' : ''} ${extraClass}"><img src="${esc(user.avatarUrl)}" alt="${esc(user.fullName || 'Avatar')}" /></span>`;
+    }
+    return `<span class="avatar ${isAdmin ? 'admin' : ''} ${extraClass}">${esc(initials)}</span>`;
+  }
+
   function statusBadge(status) {
     const map = {
       pending_payment: ['badge-warning', 'Pending Payment'],
@@ -620,7 +631,7 @@
                   ${STATE.unreadCount > 0 ? '<span class="icon-dot"></span>' : ''}
                 </button>
                 <div class="user-chip">
-                  <span class="avatar ${isAdmin ? 'admin' : ''}">${esc(initials)}</span>
+                  ${userAvatarHtml(STATE.user)}
                   <span class="user-name">${esc(STATE.user.fullName)}</span>
                   <span class="role-tag ${isAdmin ? 'admin' : ''}">${esc(STATE.user.role)}</span>
                 </div>
@@ -1697,9 +1708,17 @@
     const { user, stats } = await Api.getUserSummary(STATE.user.id);
     STATE.user = user;
     main.innerHTML = `
-      <div class="page-header"><div><h2>Settings &amp; Profile</h2><p>Manage your driver profile stored in UserService.</p></div></div>
+      <div class="page-header"><div><h2>Settings &amp; Profile</h2><p>Manage your driver profile and photo stored in UserService.</p></div></div>
       <div class="profile-grid">
         <div class="card"><div class="card-body" style="text-align:center;">
+          ${userAvatarHtml(user, 'avatar-xl')}
+          <div style="display:flex;justify-content:center;gap:8px;margin-bottom:12px;">
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              Upload Photo
+              <input type="file" id="profile-photo-input" accept="image/*" style="display:none;" />
+            </label>
+            ${user.avatarUrl ? '<button type="button" class="btn btn-outline btn-sm" id="profile-photo-remove" style="color:var(--danger);">Remove</button>' : ''}
+          </div>
           <h3>${esc(user.fullName)}</h3><p class="small muted">${esc(user.email)}</p>
           <span class="role-tag ${user.role === 'admin' ? 'admin' : ''}">${esc(user.role)}</span>
           <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
@@ -1719,6 +1738,45 @@
         </div></div>
       </div>
     `;
+    const photoInput = document.getElementById('profile-photo-input');
+    photoInput.onchange = () => {
+      const file = photoInput.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const max = 256;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          try {
+            const res = await Api.updateUser(user.id, { avatarUrl: dataUrl });
+            STATE.user = res.user;
+            toast('Profile photo updated!', 'success');
+            renderSaasShell();
+            renderView();
+          } catch (err) { toast(err.message, 'error'); }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    const removeBtn = document.getElementById('profile-photo-remove');
+    if (removeBtn) {
+      removeBtn.onclick = async () => {
+        try {
+          const res = await Api.updateUser(user.id, { avatarUrl: '' });
+          STATE.user = res.user;
+          toast('Profile photo removed.', 'info');
+          renderSaasShell();
+          renderView();
+        } catch (err) { toast(err.message, 'error'); }
+      };
+    }
     document.getElementById('profile-form').onsubmit = async (e) => {
       e.preventDefault();
       try { const res = await Api.updateUser(user.id, Object.fromEntries(new FormData(e.target).entries())); STATE.user = res.user; renderSaasShell(); toast('Profile saved.', 'success'); }
