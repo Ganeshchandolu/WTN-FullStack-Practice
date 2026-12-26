@@ -22,6 +22,23 @@
   }
   const TODAY = new Date().toISOString().slice(0, 10);
 
+  const HUB_LOCATIONS = [
+    'Vijayawada',
+    'Guntur',
+    'Tirupati',
+    'Visakhapatnam',
+    'Chittoor',
+    'Hyderabad',
+    'Bangalore',
+    'Chennai',
+    'Nellore',
+    'Kurnool',
+    'Rajahmundry',
+    'Kakinada',
+    'Warangal',
+    'Pune',
+  ];
+
   const STATE = {
     view: 'dashboard',
     authMode: 'login', // 'login' | 'register' | 'otp'
@@ -1051,8 +1068,8 @@
     let pickupDate = STATE.filters.pickupDate || addDays(TODAY, 2);
     let returnDate = STATE.filters.returnDate || addDays(TODAY, 5);
 
-    const hubs = [...new Set([v.location, 'Downtown Hub', 'Airport Terminal', 'Midtown Garage'].filter(Boolean))];
-    const defaultDropHub = hubs.find((h) => h !== v.location) || 'Airport Terminal';
+    const hubs = [...new Set([v.location, ...HUB_LOCATIONS].filter(Boolean))];
+    const defaultDropHub = hubs.find((h) => h !== v.location) || HUB_LOCATIONS[1];
 
     openModal(
       `Reserve ${esc(v.make)} ${esc(v.model)}`,
