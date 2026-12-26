@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const fmtMoney = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmtMoney = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const fmtDate = (iso) => {
     if (!iso) return '—';
     const d = iso.length === 10 ? new Date(`${iso}T00:00:00`) : new Date(iso);
@@ -818,7 +818,7 @@
                     <span class="spec-chip">${Icons.fuel} ${esc(v.fuelType)}</span>
                   </div>
                   <div class="vehicle-foot">
-                    <div class="price-tag tabular"><strong>$${v.dailyRate}</strong><span>/day</span></div>
+                    <div class="price-tag tabular"><strong>₹${v.dailyRate}</strong><span>/day</span></div>
                     <div style="display:flex;gap:6px;">
                       <button class="btn btn-outline btn-sm" data-details="${v.id}">Details</button>
                       <button class="btn btn-primary btn-sm" data-book="${v.id}" ${v.availableForDates ? '' : 'disabled'}>Book Now</button>
@@ -860,7 +860,7 @@
                 </div>
                 <div class="xs muted" style="margin-top:2px;">${esc(selected.location)} · ${selected.year}</div>
                 <div class="car-info-grid">
-                  <div class="car-info-stat"><div class="lbl">Daily Rate</div><div class="val tabular">$${selected.dailyRate}/day</div></div>
+                  <div class="car-info-stat"><div class="lbl">Daily Rate</div><div class="val tabular">₹${selected.dailyRate}/day</div></div>
                   <div class="car-info-stat"><div class="lbl">Odometer</div><div class="val tabular">${Number(selected.mileage).toLocaleString()} mi</div></div>
                   <div class="car-info-stat"><div class="lbl">Fuel Type</div><div class="val">${esc(selected.fuelType)}</div></div>
                   <div class="car-info-stat"><div class="lbl">Capacity</div><div class="val">${selected.seats} Seats</div></div>
@@ -1012,8 +1012,8 @@
         <p style="margin:0 0 12px;color:var(--text-secondary);">${esc(v.description || 'Well-maintained rental vehicle.')}</p>
         <div class="booking-meta">
           <div><div class="label">Category</div><div class="value">${esc(v.category)}</div></div>
-          <div><div class="label">Daily Rate</div><div class="value tabular">$${v.dailyRate}/day</div></div>
-          <div><div class="label">Deposit</div><div class="value tabular">$${v.deposit}</div></div>
+          <div><div class="label">Daily Rate</div><div class="value tabular">₹${v.dailyRate}/day</div></div>
+          <div><div class="label">Deposit</div><div class="value tabular">₹${v.deposit}</div></div>
           <div><div class="label">Odometer</div><div class="value tabular">${Number(v.mileage).toLocaleString()} mi</div></div>
           <div><div class="label">Transmission</div><div class="value">${esc(v.transmission)}</div></div>
           <div><div class="label">Fuel Type</div><div class="value">${esc(v.fuelType)}</div></div>
@@ -1079,7 +1079,7 @@
         <div>
           <strong>${esc(v.make)} ${esc(v.model)}</strong>
           <div class="xs muted">${v.year} · ${esc(v.category)} · ${esc(v.transmission)} · ${esc(v.fuelType)} · ${v.seats} seats</div>
-          <div class="small tabular" style="font-weight:700;color:var(--primary);margin-top:2px;">$${v.dailyRate}/day</div>
+          <div class="small tabular" style="font-weight:700;color:var(--primary);margin-top:2px;">₹${v.dailyRate}/day</div>
         </div>
       </div>
       <div class="form-grid" style="margin-bottom:14px;">
@@ -1104,7 +1104,7 @@
           ${STATE.addons.map((a) => `
             <div class="addon-item" data-addon="${a.id}">
               <div><div class="small" style="font-weight:600;">${esc(a.name)}</div><div class="xs muted">${esc(a.description)}</div></div>
-              <div class="small tabular" style="font-weight:600;">+$${a.pricePerDay}/day</div>
+              <div class="small tabular" style="font-weight:600;">+₹${a.pricePerDay}/day</div>
             </div>
           `).join('')}
         </div>
@@ -1131,9 +1131,9 @@
                   <strong class="small">Price Breakdown (${q.days} day${q.days > 1 ? 's' : ''})</strong>
                   <span class="badge ${res.available ? 'badge-success' : 'badge-danger'}">${res.available ? 'Dates Available' : 'Dates Unavailable'}</span>
                 </div>
-                <div class="quote-line tabular"><span>Base Rental ($${q.dailyRate} × ${q.days} days)</span><span>${fmtMoney(q.baseRental)}</span></div>
+                <div class="quote-line tabular"><span>Base Rental (₹${q.dailyRate} × ${q.days} days)</span><span>${fmtMoney(q.baseRental)}</span></div>
                 ${q.discountAmount > 0 ? `<div class="quote-line tabular" style="color:var(--success);"><span>${esc(q.discountLabel)}</span><span>−${fmtMoney(q.discountAmount)}</span></div>` : ''}
-                ${q.addons.map((a) => `<div class="quote-line tabular"><span>${esc(a.name)} ($${a.pricePerDay} × ${a.days}d)</span><span>${fmtMoney(a.lineTotal)}</span></div>`).join('')}
+                ${q.addons.map((a) => `<div class="quote-line tabular"><span>${esc(a.name)} (₹${a.pricePerDay} × ${a.days}d)</span><span>${fmtMoney(a.lineTotal)}</span></div>`).join('')}
                 <div class="quote-line tabular"><span>Tax (${Math.round(q.taxRate * 100)}%)</span><span>${fmtMoney(q.tax)}</span></div>
                 <div class="quote-line tabular"><span>Refundable Security Deposit</span><span>${fmtMoney(q.deposit)}</span></div>
                 <div class="quote-line total tabular"><span>Total Due Now</span><span>${fmtMoney(q.grandTotal)}</span></div>
@@ -1302,7 +1302,7 @@
           <table>
             <thead><tr><th>Description</th><th style="text-align:right;">Amount</th></tr></thead>
             <tbody>
-              <tr><td>Vehicle Rental (${b.days || 1} day(s) × $${b.dailyRate || 0}/day)</td><td style="text-align:right;" class="tabular">${fmtMoney(b.baseRental)}</td></tr>
+              <tr><td>Vehicle Rental (${b.days || 1} day(s) × ₹${b.dailyRate || 0}/day)</td><td style="text-align:right;" class="tabular">${fmtMoney(b.baseRental)}</td></tr>
               ${b.discountAmount > 0 ? `<tr><td style="color:var(--success);">${esc(b.discountLabel)}</td><td style="text-align:right;color:var(--success);" class="tabular">−${fmtMoney(b.discountAmount)}</td></tr>` : ''}
               ${(b.addons || []).map((a) => `<tr><td>${esc(a.name)}</td><td style="text-align:right;" class="tabular">${fmtMoney(a.lineTotal)}</td></tr>`).join('')}
               <tr><td>Taxes (${Math.round((b.taxRate || 0.1) * 100)}%)</td><td style="text-align:right;" class="tabular">${fmtMoney(b.tax)}</td></tr>
@@ -1516,7 +1516,7 @@
         <div class="field"><label>Return Odometer (mi)</label><input class="input tabular" type="number" name="odometer" value="${startOdo + 180}" min="${startOdo}" required /></div>
         <div class="field"><label>Fuel / Charge</label><select class="select" name="fuelLevel"><option>100%</option><option>90%</option><option>75%</option><option>50%</option></select></div>
         <div class="field"><label>Late Days</label><input class="input tabular" type="number" name="lateDays" value="0" min="0" /></div>
-        <div class="field"><label>Damage Fee ($)</label><input class="input tabular" type="number" name="damageFee" value="0" min="0" step="0.01" /></div>
+        <div class="field"><label>Damage Fee (₹)</label><input class="input tabular" type="number" name="damageFee" value="0" min="0" step="0.01" /></div>
         <div class="field full"><label>Notes</label><textarea class="textarea" name="notes">Returned in good condition.</textarea></div>
       </form>
     `, {
@@ -1707,7 +1707,7 @@
           ${vehicles.map((v) => `
             <tr>
               <td><div class="table-veh-cell">${vehicleThumbHtml(v, 'vehicle-thumb')}<div><strong>${esc(v.make)} ${esc(v.model)}</strong><div class="xs muted">${v.year} · ${esc(v.location)}</div></div></div></td>
-              <td>${esc(v.category)}</td><td class="tabular">${esc(v.plateNumber)}</td><td class="tabular">$${v.dailyRate}/d</td><td>${statusBadge(v.status)}</td>
+              <td>${esc(v.category)}</td><td class="tabular">${esc(v.plateNumber)}</td><td class="tabular">₹${v.dailyRate}/d</td><td>${statusBadge(v.status)}</td>
               <td style="white-space:nowrap;"><button class="btn btn-outline btn-sm" data-vedit="${v.id}">Edit</button> <button class="btn btn-outline btn-sm" style="color:var(--danger);" data-vdel="${v.id}">Delete</button></td>
             </tr>
           `).join('')}
@@ -1729,7 +1729,7 @@
         <div class="field"><label>Category</label><select class="select" name="category">${['Sedan','SUV','Electric','Luxury','Compact','Van'].map((c) => `<option ${v.category===c?'selected':''}>${c}</option>`).join('')}</select></div>
         <div class="field"><label>Year</label><input class="input" type="number" name="year" value="${v.year}" required /></div>
         <div class="field"><label>Plate</label><input class="input" name="plateNumber" value="${esc(v.plateNumber)}" required /></div>
-        <div class="field"><label>Rate ($/d)</label><input class="input" type="number" name="dailyRate" value="${v.dailyRate}" required /></div>
+        <div class="field"><label>Rate (₹/d)</label><input class="input" type="number" name="dailyRate" value="${v.dailyRate}" required /></div>
         <div class="field full"><label>Photo URL</label><input class="input" name="imageUrl" value="${esc(v.imageUrl || '')}" placeholder="/images/veh-101.jpg" /></div>
       </form>
     `, {

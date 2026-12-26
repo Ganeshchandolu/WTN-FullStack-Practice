@@ -493,7 +493,7 @@ router.post('/bookings', async (req, res) => {
         recipientEmail: actor.email,
         type: 'booking_reserved',
         title: `Booking Reserved: ${created.id}`,
-        message: `Your ${created.vehicleName} is held from ${pickupDate} to ${returnDate} (${quote.days} day${quote.days > 1 ? 's' : ''}). Complete payment of $${quote.grandTotal.toFixed(2)} to confirm your reservation.`,
+        message: `Your ${created.vehicleName} is held from ${pickupDate} to ${returnDate} (${quote.days} day${quote.days > 1 ? 's' : ''}). Complete payment of ₹${quote.grandTotal.toFixed(2)} to confirm your reservation.`,
         channels: ['in_app', 'email'],
         metadata: { bookingId: created.id, vehicleId: vehicle.id, amount: quote.grandTotal },
       },
@@ -623,7 +623,7 @@ router.post('/bookings/:id/return', async (req, res) => {
 
   try {
     const extraMsg = updated.returnDetails.extraCharges > 0
-      ? ` Additional charges assessed: $${updated.returnDetails.extraCharges.toFixed(2)}.`
+      ? ` Additional charges assessed: ₹${updated.returnDetails.extraCharges.toFixed(2)}.`
       : ' No extra charges — your refundable deposit will be released shortly.';
     await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
       body: {
