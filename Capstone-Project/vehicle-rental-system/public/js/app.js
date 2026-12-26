@@ -369,7 +369,6 @@
           </div>
           <div class="auth-hero-foot">
             <span>© 2026 Vehicle Rental Management System.</span>
-            <span>6 Microservices · API Gateway</span>
           </div>
         </section>
 
