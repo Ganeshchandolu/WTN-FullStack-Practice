@@ -328,10 +328,10 @@
       <div class="pill-group" style="margin-bottom:16px;">
         <button type="button" class="pill ${isLogin ? 'active' : ''}" id="tab-login">Sign In</button>
         <button type="button" class="pill ${!isLogin ? 'active' : ''}" id="tab-register">Register</button>
-        <button type="button" class="pill" id="tab-otp">Supabase OTP</button>
+        <button type="button" class="pill" id="tab-otp">OTP</button>
       </div>
       <button type="button" class="btn btn-supabase btn-block" id="btn-supabase-otp">
-        ${Icons.shield} <span>Continue with Supabase OTP (Email / SMS)</span>
+        ${Icons.shield} <span>Continue with OTP (Email / SMS)</span>
       </button>
       <div class="auth-divider">or with email &amp; password</div>
       <form id="auth-form" class="form-grid">
@@ -421,18 +421,18 @@
     const isVerifyStep = Boolean(otpData);
 
     openModal(
-      'Sign in with Supabase OTP',
+      'Sign in with OTP',
       `
       <div class="pill-group" style="margin-bottom:16px;">
         <button type="button" class="pill" id="tab-login">Sign In</button>
         <button type="button" class="pill" id="tab-register">Register</button>
-        <button type="button" class="pill active" id="tab-otp">Supabase OTP</button>
+        <button type="button" class="pill active" id="tab-otp">OTP</button>
       </div>
 
       ${!isVerifyStep ? `
         <div class="otp-info-banner">
-          <div style="font-weight:600;margin-bottom:2px;">Passwordless Supabase Verification</div>
-          <div class="small">Choose Email or Phone SMS to receive a 6-digit OTP via Supabase Auth. New customers are registered automatically.</div>
+          <div style="font-weight:600;margin-bottom:2px;">Passwordless OTP Verification</div>
+          <div class="small">Choose Email or Phone SMS to receive a one-time passcode. New customers are registered automatically.</div>
         </div>
         <div class="channel-switch">
           <button type="button" class="channel-btn ${channel === 'email' ? 'active' : ''}" id="ch-email">Email OTP</button>
@@ -462,8 +462,8 @@
       ` : `
         ${otpData.otpSent ? `
           <div class="otp-info-banner">
-            Email sent via <strong>Supabase ${otpData.channel === 'sms' ? 'SMS' : 'Email'}</strong> to <strong>${esc(otpData.target)}</strong>.
-            ${otpData.channel === 'email' ? '<div class="xs" style="margin-top:4px;">Click the <strong>Sign-In Link</strong> inside the email to log in instantly — or enter the 6–8 digit OTP code below (if Custom SMTP is enabled).</div>' : ''}
+            Verification sent via <strong>${otpData.channel === 'sms' ? 'SMS' : 'Email'}</strong> to <strong>${esc(otpData.target)}</strong>.
+            ${otpData.channel === 'email' ? '<div class="xs" style="margin-top:4px;">Enter the OTP code from your email below (or click the Sign-In Link if sent).</div>' : ''}
           </div>
         ` : `
           <div class="otp-dev-banner">
@@ -511,7 +511,7 @@
                   phone: channel === 'sms' ? nextPhone : '',
                   fullName: nextName,
                 });
-                toast(res.otpSent ? `OTP sent via Supabase to ${res.target}!` : 'Dev OTP ready (add Supabase keys in .env for live delivery).', 'success');
+                toast(res.otpSent ? `OTP sent to ${res.target}!` : 'Dev OTP ready.', 'success');
                 showSupabaseOtpModal({ channel, email: nextEmail, phone: nextPhone, fullName: nextName, otpData: res });
               } catch (err) {
                 toast(err.message, 'error');
