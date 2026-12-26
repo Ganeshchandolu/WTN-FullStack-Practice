@@ -418,7 +418,7 @@ router.post('/bookings', async (req, res) => {
   const actor = requireAuth(req, res);
   if (!actor) return;
 
-  const { vehicleId, pickupDate, returnDate, pickupLocation = '', addons = [] } = req.body || {};
+  const { vehicleId, pickupDate, returnDate, pickupLocation = '', returnLocation = '', addons = [] } = req.body || {};
   if (!vehicleId || !pickupDate || !returnDate) {
     return sendError(res, 400, 'vehicleId, pickupDate, and returnDate are required.');
   }
@@ -462,6 +462,7 @@ router.post('/bookings', async (req, res) => {
       pickupDate,
       returnDate,
       pickupLocation: String(pickupLocation || vehicle.location || 'Downtown Hub').trim(),
+      returnLocation: String(returnLocation || pickupLocation || vehicle.location || 'Downtown Hub').trim(),
       status: 'pending_payment',
       pricing: quote,
       paymentId: null,

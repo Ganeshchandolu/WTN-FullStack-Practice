@@ -1065,10 +1065,19 @@
       <div class="form-grid" style="margin-bottom:14px;">
         <div class="field"><label>Pickup Date</label><input class="input" type="date" id="bk-pickup" value="${pickupDate}" min="${TODAY}" /></div>
         <div class="field"><label>Return Date</label><input class="input" type="date" id="bk-return" value="${returnDate}" min="${TODAY}" /></div>
-        <div class="field full">
+        <div class="field">
           <label>Pickup Hub</label>
           <select class="select" id="bk-location">
             <option value="${esc(v.location)}">${esc(v.location)} (Vehicle Home Hub)</option>
+            <option value="Downtown Hub">Downtown Hub</option>
+            <option value="Airport Terminal">Airport Terminal</option>
+            <option value="Midtown Garage">Midtown Garage</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Drop Hub</label>
+          <select class="select" id="bk-return-location">
+            <option value="${esc(v.location)}">${esc(v.location)} (Same as Home Hub)</option>
             <option value="Downtown Hub">Downtown Hub</option>
             <option value="Airport Terminal">Airport Terminal</option>
             <option value="Midtown Garage">Midtown Garage</option>
@@ -1137,6 +1146,7 @@
               const res = await Api.createBooking({
                 vehicleId: v.id, pickupDate, returnDate,
                 pickupLocation: document.getElementById('bk-location').value,
+                returnLocation: document.getElementById('bk-return-location').value,
                 addons: [...selectedAddons],
               });
               if (STATE.caseStudy.active) { STATE.caseStudy.step = 2; STATE.caseStudy.bookingId = res.booking.id; renderCaseStudyStrip(); }
@@ -1322,6 +1332,7 @@
                 <div><div class="label">Pickup Date</div><div class="value">${fmtDate(b.pickupDate)}</div></div>
                 <div><div class="label">Return Date</div><div class="value">${fmtDate(b.returnDate)}</div></div>
                 <div><div class="label">Pickup Hub</div><div class="value">${esc(b.pickupLocation)}</div></div>
+                <div><div class="label">Drop Hub</div><div class="value">${esc(b.returnLocation || b.pickupLocation)}</div></div>
                 <div><div class="label">Included Miles</div><div class="value tabular">${b.pricing?.includedMiles || 0} mi</div></div>
               </div>
               <div class="booking-actions">
@@ -1393,7 +1404,7 @@
               <tbody>
                 ${bookings.map((b) => `
                   <tr>
-                    <td><div class="table-veh-cell">${vehicleThumbHtml(b, 'vehicle-thumb')}<div><strong>${esc(b.vehicleName)}</strong><div class="xs muted">${esc(b.id)} · ${esc(b.pickupLocation)}</div></div></div></td>
+                    <td><div class="table-veh-cell">${vehicleThumbHtml(b, 'vehicle-thumb')}<div><strong>${esc(b.vehicleName)}</strong><div class="xs muted">${esc(b.id)} · ${esc(b.pickupLocation)} → ${esc(b.returnLocation || b.pickupLocation)}</div></div></div></td>
                     <td>${esc(b.customerName)}</td>
                     <td class="small tabular">${fmtDate(b.pickupDate)} → ${fmtDate(b.returnDate)}</td>
                     <td>${statusBadge(b.status)}</td>
@@ -1414,7 +1425,7 @@
             ${active ? `
               <div class="booking-veh-row" style="margin-bottom:12px;">
                 ${vehicleThumbHtml(active, 'vehicle-thumb-lg')}
-                <div><strong>${esc(active.vehicleName)}</strong><div class="xs muted">${esc(active.pickupLocation)} · ${statusBadge(active.status)}</div></div>
+                <div><strong>${esc(active.vehicleName)}</strong><div class="xs muted">${esc(active.pickupLocation)} → ${esc(active.returnLocation || active.pickupLocation)} · ${statusBadge(active.status)}</div></div>
               </div>
               <div class="route-map-box">
                 <svg viewBox="0 0 300 160" style="width:100%;height:auto;" xmlns="http://www.w3.org/2000/svg">
@@ -1422,7 +1433,7 @@
                   <circle cx="25" cy="130" r="8" fill="#10b981"/>
                   <text x="40" y="135" font-size="11" fill="#0f172a" font-weight="700">${esc(active.pickupLocation)}</text>
                   <circle cx="270" cy="35" r="8" fill="#2563eb"/>
-                  <text x="175" y="25" font-size="11" fill="#0f172a" font-weight="700">Return Hub</text>
+                  <text x="155" y="25" font-size="11" fill="#0f172a" font-weight="700">${esc(active.returnLocation || active.pickupLocation)}</text>
                 </svg>
               </div>
               <div class="car-info-grid">
