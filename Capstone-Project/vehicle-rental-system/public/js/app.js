@@ -1051,6 +1051,9 @@
     let pickupDate = STATE.filters.pickupDate || addDays(TODAY, 2);
     let returnDate = STATE.filters.returnDate || addDays(TODAY, 5);
 
+    const hubs = [...new Set([v.location, 'Downtown Hub', 'Airport Terminal', 'Midtown Garage'].filter(Boolean))];
+    const defaultDropHub = hubs.find((h) => h !== v.location) || 'Airport Terminal';
+
     openModal(
       `Reserve ${esc(v.make)} ${esc(v.model)}`,
       `
@@ -1068,19 +1071,13 @@
         <div class="field">
           <label>Pickup Hub</label>
           <select class="select" id="bk-location">
-            <option value="${esc(v.location)}">${esc(v.location)} (Vehicle Home Hub)</option>
-            <option value="Downtown Hub">Downtown Hub</option>
-            <option value="Airport Terminal">Airport Terminal</option>
-            <option value="Midtown Garage">Midtown Garage</option>
+            ${hubs.map((h) => `<option value="${esc(h)}" ${h === v.location ? 'selected' : ''}>${esc(h)}${h === v.location ? ' (Home Hub)' : ''}</option>`).join('')}
           </select>
         </div>
         <div class="field">
           <label>Drop Hub</label>
           <select class="select" id="bk-return-location">
-            <option value="${esc(v.location)}">${esc(v.location)} (Same as Home Hub)</option>
-            <option value="Downtown Hub">Downtown Hub</option>
-            <option value="Airport Terminal">Airport Terminal</option>
-            <option value="Midtown Garage">Midtown Garage</option>
+            ${hubs.map((h) => `<option value="${esc(h)}" ${h === defaultDropHub ? 'selected' : ''} ${h === v.location ? 'disabled' : ''}>${esc(h)}${h === v.location ? ' (Same as Pickup)' : ''}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -1130,6 +1127,23 @@
             }
           }
 
+          const pickupSel = document.getElementById('bk-location');
+          const dropSel = document.getElementById('bk-return-location');
+          function syncHubOptions() {
+            const pVal = pickupSel.value;
+            for (const opt of dropSel.options) {
+              const same = opt.value === pVal;
+              opt.disabled = same;
+              opt.textContent = same ? `${opt.value} (Same as Pickup)` : opt.value;
+            }
+            if (dropSel.value === pVal) {
+              const alt = [...dropSel.options].find((o) => !o.disabled);
+              if (alt) dropSel.value = alt.value;
+            }
+          }
+          pickupSel.onchange = syncHubOptions;
+          syncHubOptions();
+
           document.getElementById('bk-pickup').onchange = refreshQuote;
           document.getElementById('bk-return').onchange = refreshQuote;
           document.querySelectorAll('[data-addon]').forEach((el) => {
@@ -1141,12 +1155,18 @@
             };
           });
           confirmBtn.onclick = async () => {
+            const pLoc = pickupSel.value;
+            const dLoc = dropSel.value;
+            if (pLoc === dLoc) {
+              toast('Drop Hub must be different from Pickup Hub.', 'error');
+              return;
+            }
             confirmBtn.disabled = true;
             try {
               const res = await Api.createBooking({
                 vehicleId: v.id, pickupDate, returnDate,
-                pickupLocation: document.getElementById('bk-location').value,
-                returnLocation: document.getElementById('bk-return-location').value,
+                pickupLocation: pLoc,
+                returnLocation: dLoc,
                 addons: [...selectedAddons],
               });
               if (STATE.caseStudy.active) { STATE.caseStudy.step = 2; STATE.caseStudy.bookingId = res.booking.id; renderCaseStudyStrip(); }

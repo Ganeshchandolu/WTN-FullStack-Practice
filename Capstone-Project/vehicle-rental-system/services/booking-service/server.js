@@ -439,6 +439,12 @@ router.post('/bookings', async (req, res) => {
   const quote = calculateQuote(vehicle, pickupDate, returnDate, Array.isArray(addons) ? addons : []);
   if (quote.error) return sendError(res, 400, quote.error);
 
+  const cleanPickupLoc = String(pickupLocation || vehicle.location || 'Downtown Hub').trim();
+  const cleanReturnLoc = String(returnLocation || '').trim();
+  if (cleanReturnLoc && cleanReturnLoc.toLowerCase() === cleanPickupLoc.toLowerCase()) {
+    return sendError(res, 400, 'Drop Hub must be different from Pickup Hub.');
+  }
+
   const created = store.update((db) => {
     const conflict = db.bookings.some(
       (b) =>
@@ -461,8 +467,8 @@ router.post('/bookings', async (req, res) => {
       plateNumber: vehicle.plateNumber,
       pickupDate,
       returnDate,
-      pickupLocation: String(pickupLocation || vehicle.location || 'Downtown Hub').trim(),
-      returnLocation: String(returnLocation || pickupLocation || vehicle.location || 'Downtown Hub').trim(),
+      pickupLocation: cleanPickupLoc,
+      returnLocation: cleanReturnLoc || (cleanPickupLoc === 'Airport Terminal' ? 'Downtown Hub' : 'Airport Terminal'),
       status: 'pending_payment',
       pricing: quote,
       paymentId: null,
