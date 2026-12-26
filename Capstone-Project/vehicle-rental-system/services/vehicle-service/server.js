@@ -310,8 +310,12 @@ router.get('/vehicles', async (req, res) => {
   let vehicles = store.read().vehicles;
 
   if (search) {
-    const tokens = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    vehicles = vehicles.filter((v) => {
+    const STOP_WORDS = new Set(['car', 'cars', 'vehicle', 'vehicles', 'auto', 'autos', 'rent', 'rental', 'in', 'at', 'near', 'for', 'available']);
+    const rawTokens = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const meaningful = rawTokens.filter((t) => !STOP_WORDS.has(t));
+    const tokens = meaningful.length > 0 ? meaningful : rawTokens;
+
+    const scoreVehicle = (v) => {
       const haystack = [
         v.make,
         v.model,
@@ -321,12 +325,26 @@ router.get('/vehicles', async (req, res) => {
         v.location,
         v.fuelType,
         v.transmission,
+        v.description,
         ...(v.features || []),
       ]
         .join(' ')
         .toLowerCase();
-      return tokens.every((t) => haystack.includes(t));
-    });
+      return tokens.reduce((cnt, t) => cnt + (haystack.includes(t) ? 1 : 0), 0);
+    };
+
+    const exactMatches = vehicles.filter((v) => scoreVehicle(v) === tokens.length);
+    if (exactMatches.length > 0) {
+      vehicles = exactMatches;
+    } else if (tokens.length > 1) {
+      vehicles = vehicles
+        .map((v) => ({ v, score: scoreVehicle(v) }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.v);
+    } else {
+      vehicles = [];
+    }
   }
   if (category && category !== 'all') vehicles = vehicles.filter((v) => v.category.toLowerCase() === category.toLowerCase());
   if (transmission && transmission !== 'all') vehicles = vehicles.filter((v) => v.transmission.toLowerCase() === transmission.toLowerCase());
