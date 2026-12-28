@@ -102,5 +102,6 @@ window.Api = (() => {
     getUnreadCount: () => request('/api/notifications/unread-count'),
     markRead: (id) => request(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
     markAllRead: () => request('/api/notifications/read-all', { method: 'PATCH' }),
+    submitEnquiry: (payload) => request('/api/notifications/enquiry', { method: 'POST', body: payload }),
   };
 })();

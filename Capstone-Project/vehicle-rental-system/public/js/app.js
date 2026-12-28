@@ -1866,15 +1866,135 @@
   }
 
   function renderHelpCenter(main) {
+    const faqs = [
+      {
+        q: "I can't find my confirmation email. What should I do?",
+        a: 'Check your Spam or Promotions folder for emails from Vehicle Rental Management System. You can also view every booking confirmation and download your invoice directly from the Calendar or Transaction tabs.',
+      },
+      {
+        q: 'If I need to cancel my booking, will I pay a fee?',
+        a: 'No! Pending and confirmed bookings can be cancelled anytime before pickup with zero cancellation fee, and any paid amount is automatically refunded.',
+      },
+      {
+        q: 'Can I cancel the booking?',
+        a: 'Yes. Open Calendar in the left sidebar, locate your reservation, and click Cancel. Your refund and cancellation email are triggered immediately.',
+      },
+      {
+        q: 'Why have I been charged?',
+        a: 'Your total includes the daily rental rate (with automatic 5% discount for 3+ days or 10% for 7+ days), selected add-ons, 10% tax, and a refundable security deposit.',
+      },
+      {
+        q: 'Can I make a reservation without a credit card?',
+        a: 'Yes! During checkout you can pay using UPI, Net Banking, Digital Wallets (Apple Pay / Google Pay), or Debit/Credit Cards.',
+      },
+      {
+        q: 'Can I select a different Pickup Hub and Drop Hub?',
+        a: 'Yes. We support 14 city hubs including Vijayawada, Guntur, Tirupati, Visakhapatnam, Chittoor, Hyderabad, Bangalore, Chennai, and more. For one-way trips, Drop Hub must be different from Pickup Hub.',
+      },
+      {
+        q: 'When will I receive my security deposit refund?',
+        a: 'Your security deposit is automatically released when the vehicle is returned on time without excess mileage or damage charges.',
+      },
+      {
+        q: 'Is there any penalty if I return the vehicle late?',
+        a: 'Late returns are billed at 1.5× the daily rental rate per extra day, and excess mileage beyond 150 free miles/day is billed at ₹0.35/mile.',
+      },
+      {
+        q: 'Can I get a refund on a cancelled paid reservation?',
+        a: 'Yes. Cancelling a paid reservation automatically refunds 100% of the paid amount via PaymentService and sends a refund receipt to your email.',
+      },
+    ];
+
     main.innerHTML = `
-      <div class="page-header"><div><h2>Help Center</h2><p>Quick guide to the Vehicle Rental Management System.</p></div></div>
-      <div class="card"><div class="card-body">
-        <h3>3-Day Rental Case Study</h3>
-        <p class="small muted">1. Go to <strong>Dashboard</strong> or <strong>Listing</strong> and pick 3-day dates.<br/>2. Click <strong>Book Now</strong> to review the 5% multi-day discount and total.<br/>3. Complete payment to receive an instant printable invoice and confirmation notification.</p>
-        <button class="btn btn-primary btn-sm" id="help-start-case">${Icons.sparkles} Launch 3-Day Case Study</button>
-      </div></div>
+      <div class="page-header">
+        <div>
+          <h2>Help Center &amp; Support</h2>
+          <p>Frequently asked questions, direct contact details, and quick enquiry form.</p>
+        </div>
+        <button class="btn btn-outline btn-sm" id="help-start-case">${Icons.sparkles} Launch 3-Day Case Study</button>
+      </div>
+
+      <div class="help-grid">
+        <div class="card">
+          <div class="card-header"><h3>Frequently Asked Questions</h3></div>
+          <div class="card-body">
+            <div class="faq-list">
+              ${faqs.map((item, idx) => `
+                <div class="faq-item ${idx === 0 ? 'open' : ''}">
+                  <button type="button" class="faq-q" data-faq="${idx}">
+                    <span>${esc(item.q)}</span>
+                    <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="faq-a">${esc(item.a)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Contact</h3></div>
+          <div class="card-body">
+            <div class="contact-panel">
+              <div class="contact-info-box">
+                <div class="contact-row">
+                  <span class="contact-icon">📞</span>
+                  <span class="tabular">+91 9945882300</span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-icon">✉️</span>
+                  <span>support@vehiclerental.in</span>
+                </div>
+              </div>
+
+              <div>
+                <h4 style="margin:0 0 10px;font-size:0.95rem;">Enquiry Form</h4>
+                <form id="enquiry-form" style="display:flex;flex-direction:column;gap:10px;">
+                  <input class="input" name="name" placeholder="Name" value="${esc(STATE.user?.fullName || '')}" required />
+                  <input class="input" name="city" placeholder="City of Residence" />
+                  <input class="input" type="email" name="email" placeholder="Email" value="${esc(STATE.user?.email || '')}" required />
+                  <div class="phone-input-group">
+                    <span class="phone-prefix">🇮🇳 +91</span>
+                    <input type="tel" name="phone" placeholder="Phone Number" value="${esc((STATE.user?.phone || '').replace(/^\+91\s*/, ''))}" required />
+                  </div>
+                  <textarea class="textarea" name="message" placeholder="How can we help you?" style="min-height:74px;"></textarea>
+                  <button type="submit" class="btn btn-primary btn-block" id="enq-submit">Submit</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
+
     document.getElementById('help-start-case').onclick = () => { STATE.caseStudy = { active: true, step: 0, bookingId: null }; navigate('dashboard'); };
+
+    document.querySelectorAll('[data-faq]').forEach((btn) => {
+      btn.onclick = () => {
+        const item = btn.closest('.faq-item');
+        item.classList.toggle('open');
+      };
+    });
+
+    document.getElementById('enquiry-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('enq-submit');
+      btn.disabled = true;
+      btn.textContent = 'Submitting…';
+      try {
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        const res = await Api.submitEnquiry(fd);
+        toast(`Enquiry ${res.enquiryId} submitted!${res.emailSent ? ' Confirmation sent to your email.' : ''}`, 'success');
+        e.target.reset();
+        await refreshUnread();
+        renderSaasShell();
+        renderView();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Submit';
+      }
+    };
   }
 
   /* ===================== BOOTSTRAP ===================== */

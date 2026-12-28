@@ -140,6 +140,62 @@ router.post('/notifications', async (req, res) => {
   sendJson(res, 201, { notification });
 });
 
+router.post('/notifications/enquiry', async (req, res) => {
+  const { name = '', city = '', email = '', phone = '', message = '' } = req.body || {};
+  const cleanName = String(name).trim();
+  const cleanCity = String(city).trim();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanPhone = String(phone).trim();
+  const cleanMsg = String(message).trim();
+
+  if (cleanName.length < 2) return sendError(res, 400, 'Please enter your name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return sendError(res, 400, 'Please enter a valid email address.');
+  if (cleanPhone.replace(/\D/g, '').length < 7) return sendError(res, 400, 'Please enter a valid phone number.');
+
+  const enquiryId = `ENQ-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const summaryText = cleanMsg || `Enquiry from ${cleanName} (${cleanCity || 'India'}) — Phone: +91 ${cleanPhone}`;
+
+  let emailDelivery = { sent: false, mode: 'skipped' };
+  try {
+    emailDelivery = await sendNotificationEmail({
+      to: cleanEmail,
+      subject: `Enquiry Received (${enquiryId}) — Vehicle Rental Management System`,
+      message: `Hi ${cleanName}, thank you for contacting Vehicle Rental Management System. Our support team will reach out to you shortly.`,
+      type: 'customer_enquiry',
+      metadata: {
+        enquiryId,
+        name: cleanName,
+        city: cleanCity || '—',
+        phone: `+91 ${cleanPhone}`,
+        message: summaryText,
+      },
+    });
+  } catch (err) {
+    emailDelivery = { sent: false, mode: 'smtp_error', error: err.message };
+  }
+
+  const record = {
+    id: `ntf-${crypto.randomUUID().slice(0, 8)}`,
+    userId: 'usr-admin-1',
+    recipientEmail: cleanEmail,
+    type: 'customer_enquiry',
+    title: `New Enquiry ${enquiryId} from ${cleanName}`,
+    message: `${summaryText} (Email: ${cleanEmail}, Phone: +91 ${cleanPhone})`,
+    channels: ['in_app', 'email'],
+    read: false,
+    deliveryStatus: 'delivered',
+    emailDelivery,
+    metadata: { enquiryId, name: cleanName, city: cleanCity, email: cleanEmail, phone: `+91 ${cleanPhone}` },
+    createdAt: new Date().toISOString(),
+  };
+
+  store.update((db) => {
+    db.notifications.unshift(record);
+  });
+
+  sendJson(res, 201, { enquiryId, emailSent: emailDelivery.sent, notification: record });
+});
+
 router.patch('/notifications/read-all', (req, res) => {
   const actor = requireAuth(req, res);
   if (!actor) return;
