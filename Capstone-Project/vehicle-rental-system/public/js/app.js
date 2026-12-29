@@ -483,12 +483,10 @@
       </div>
     `;
 
-    const tabLogin = document.getElementById('auth-tab-login');
-    if (tabLogin) tabLogin.onclick = () => { STATE.authMode = 'login'; renderAuthSplitScreen(); };
-    const tabRegister = document.getElementById('auth-tab-register');
-    if (tabRegister) tabRegister.onclick = () => { STATE.authMode = 'register'; renderAuthSplitScreen(); };
-    const tabOtp = document.getElementById('auth-tab-otp');
-    if (tabOtp) tabOtp.onclick = () => { STATE.authMode = 'otp'; renderAuthSplitScreen(); };
+    [['auth-tab-login', 'login'], ['auth-tab-register', 'register'], ['auth-tab-otp', 'otp']].forEach(([id, nextMode]) => {
+      const tab = document.getElementById(id);
+      if (tab) tab.onclick = () => { STATE.authMode = nextMode; renderAuthSplitScreen(); };
+    });
 
     const goReg = document.getElementById('go-register');
     if (goReg) goReg.onclick = () => { STATE.authMode = 'register'; renderAuthSplitScreen(); };
