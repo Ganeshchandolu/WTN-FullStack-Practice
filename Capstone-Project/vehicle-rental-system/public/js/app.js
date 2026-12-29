@@ -1905,29 +1905,99 @@
       },
     ];
 
+    if (!STATE.helpChat) {
+      STATE.helpChat = [
+        {
+          role: 'bot',
+          text: 'Hi! Ask any doubt about bookings, Pickup/Drop hubs, ₹ pricing, OTP login, refunds, or PDF invoices. You can also send your doubt directly to ganeshchandolu9@gmail.com.',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ];
+    }
+
+    function getSupportReply(question) {
+      const q = question.toLowerCase();
+      if (q.includes('refund') || q.includes('cancel')) {
+        return 'Cancelling a paid reservation automatically refunds 100% of the paid amount via PaymentService and emails a refund receipt to your registered Gmail.';
+      }
+      if (q.includes('hub') || q.includes('pickup') || q.includes('drop') || q.includes('location') || q.includes('city')) {
+        return 'We operate across 14 Indian city hubs (including Vijayawada, Guntur, Tirupati, Visakhapatnam, Chittoor, Hyderabad, Bengaluru, Chennai, and more). Please select a different Drop Hub from your Pickup Hub.';
+      }
+      if (q.includes('otp') || q.includes('login') || q.includes('sign')) {
+        return 'Use the 6-digit OTP sent to your email to sign in. If you do not see it, check Spam/Promotions or click Resend OTP.';
+      }
+      if (q.includes('price') || q.includes('discount') || q.includes('fee') || q.includes('charge') || q.includes('cost') || q.includes('rupee') || q.includes('₹')) {
+        return 'All rates are shown in Indian Rupees (₹). Rentals of 3+ days get 10% off and 7+ days get 15% off. Late returns are billed at 1.5× the daily rate per extra day.';
+      }
+      if (q.includes('invoice') || q.includes('pdf') || q.includes('receipt')) {
+        return 'You can view and print/save a clean single-page PDF invoice anytime from the Calendar or Transaction tabs.';
+      }
+      if (q.includes('contact') || q.includes('phone') || q.includes('email') || q.includes('call') || q.includes('gmail')) {
+        return 'You can reach support directly at ganeshchandolu9@gmail.com or call +91 7396941335, or click "Send Chat Doubt to Email" below.';
+      }
+      return 'Thanks for your question! For specific booking assistance or custom requests, click "Send Chat Doubt to Email" below or reach us at ganeshchandolu9@gmail.com / +91 7396941335.';
+    }
+
     main.innerHTML = `
       <div class="page-header">
         <div>
           <h2>Help Center &amp; Support</h2>
-          <p>Frequently asked questions, direct contact details, and quick enquiry form.</p>
+          <p>Frequently asked questions, live support chat box, direct contact details, and quick enquiry form.</p>
         </div>
         <button class="btn btn-outline btn-sm" id="help-start-case">${Icons.sparkles} Launch 3-Day Case Study</button>
       </div>
 
       <div class="help-grid">
-        <div class="card">
-          <div class="card-header"><h3>Frequently Asked Questions</h3></div>
-          <div class="card-body">
-            <div class="faq-list">
-              ${faqs.map((item, idx) => `
-                <div class="faq-item ${idx === 0 ? 'open' : ''}">
-                  <button type="button" class="faq-q" data-faq="${idx}">
-                    <span>${esc(item.q)}</span>
-                    <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
-                  <div class="faq-a">${esc(item.a)}</div>
-                </div>
-              `).join('')}
+        <div class="help-left-col">
+          <div class="card">
+            <div class="card-header"><h3>Frequently Asked Questions</h3></div>
+            <div class="card-body">
+              <div class="faq-list">
+                ${faqs.map((item, idx) => `
+                  <div class="faq-item ${idx === 0 ? 'open' : ''}">
+                    <button type="button" class="faq-q" data-faq="${idx}">
+                      <span>${esc(item.q)}</span>
+                      <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="faq-a">${esc(item.a)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="card chat-box-card">
+            <div class="card-header">
+              <h3>Support Chat Box</h3>
+              <button type="button" class="btn btn-outline btn-sm" id="chat-clear-btn">Clear Chat</button>
+            </div>
+            <div class="card-body">
+              <div class="chat-messages" id="help-chat-messages">
+                ${STATE.helpChat.map((m) => `
+                  <div class="chat-msg ${m.role === 'user' ? 'user' : 'bot'}">
+                    <div>${esc(m.text)}</div>
+                    <div class="chat-msg-meta">${m.role === 'user' ? 'You' : 'Support'} · ${esc(m.time || '')}</div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="chat-quick-chips">
+                <button type="button" class="chat-chip" data-chip="How do Pickup & Drop hubs work?">Pickup &amp; Drop Hubs</button>
+                <button type="button" class="chat-chip" data-chip="How does refund work if I cancel?">Refund Policy</button>
+                <button type="button" class="chat-chip" data-chip="I need help with OTP login">OTP Login</button>
+                <button type="button" class="chat-chip" data-chip="What are the rental discounts and pricing?">Pricing &amp; Discounts</button>
+                <button type="button" class="chat-chip" data-chip="Where can I download my PDF invoice?">Invoice PDF</button>
+              </div>
+
+              <form id="help-chat-form" class="chat-input-row">
+                <input class="input" id="help-chat-input" placeholder="Type your doubt or question here..." autocomplete="off" required />
+                <button type="submit" class="btn btn-primary">Send</button>
+              </form>
+
+              <div class="chat-footer-actions">
+                <span style="font-size:0.78rem;color:var(--text-muted);">Need personal follow-up? Forward your chat doubts to <strong>ganeshchandolu9@gmail.com</strong></span>
+                <button type="button" class="btn btn-outline btn-sm" id="chat-send-email-btn">Send Chat Doubt to Email</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1939,11 +2009,11 @@
               <div class="contact-info-box">
                 <div class="contact-row">
                   <span class="contact-icon">📞</span>
-                  <span class="tabular">+91 9945882300</span>
+                  <span class="tabular">+91 7396941335</span>
                 </div>
                 <div class="contact-row">
                   <span class="contact-icon">✉️</span>
-                  <span>support@vehiclerental.in</span>
+                  <span>ganeshchandolu9@gmail.com</span>
                 </div>
               </div>
 
@@ -1966,6 +2036,67 @@
         </div>
       </div>
     `;
+
+    const chatBoxEl = document.getElementById('help-chat-messages');
+    if (chatBoxEl) chatBoxEl.scrollTop = chatBoxEl.scrollHeight;
+
+    function pushChatMessage(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      STATE.helpChat.push({ role: 'user', text: clean, time: now });
+      STATE.helpChat.push({ role: 'bot', text: getSupportReply(clean), time: now });
+      renderHelpCenter(main);
+    }
+
+    document.getElementById('help-chat-form').onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById('help-chat-input');
+      pushChatMessage(input.value);
+    };
+
+    document.querySelectorAll('[data-chip]').forEach((chip) => {
+      chip.onclick = () => pushChatMessage(chip.dataset.chip);
+    });
+
+    document.getElementById('chat-clear-btn').onclick = () => {
+      STATE.helpChat = [
+        {
+          role: 'bot',
+          text: 'Chat cleared. Type your doubt below or contact ganeshchandolu9@gmail.com / +91 7396941335.',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ];
+      renderHelpCenter(main);
+    };
+
+    document.getElementById('chat-send-email-btn').onclick = async () => {
+      const userMsgs = STATE.helpChat.filter((m) => m.role === 'user').map((m) => m.text);
+      if (!userMsgs.length) {
+        toast('Type a doubt in the chat box first.', 'error');
+        return;
+      }
+      const btn = document.getElementById('chat-send-email-btn');
+      btn.disabled = true;
+      btn.textContent = 'Sending…';
+      try {
+        const res = await Api.submitEnquiry({
+          name: STATE.user?.fullName || 'Guest User',
+          city: '',
+          email: STATE.user?.email || 'ganeshchandolu9@gmail.com',
+          phone: STATE.user?.phone || '7396941335',
+          message: `Support Chat Doubt:\n- ${userMsgs.join('\n- ')}`,
+        });
+        toast(`Doubt forwarded (${res.enquiryId})!`, 'success');
+        await refreshUnread();
+        renderSaasShell();
+        renderView();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Send Chat Doubt to Email';
+      }
+    };
 
     document.getElementById('help-start-case').onclick = () => { STATE.caseStudy = { active: true, step: 0, bookingId: null }; navigate('dashboard'); };
 

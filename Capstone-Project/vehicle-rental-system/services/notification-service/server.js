@@ -154,25 +154,7 @@ router.post('/notifications/enquiry', async (req, res) => {
 
   const enquiryId = `ENQ-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const summaryText = cleanMsg || `Enquiry from ${cleanName} (${cleanCity || 'India'}) — Phone: +91 ${cleanPhone}`;
-
-  let emailDelivery = { sent: false, mode: 'skipped' };
-  try {
-    emailDelivery = await sendNotificationEmail({
-      to: cleanEmail,
-      subject: `Enquiry Received (${enquiryId}) — Vehicle Rental Management System`,
-      message: `Hi ${cleanName}, thank you for contacting Vehicle Rental Management System. Our support team will reach out to you shortly.`,
-      type: 'customer_enquiry',
-      metadata: {
-        enquiryId,
-        name: cleanName,
-        city: cleanCity || '—',
-        phone: `+91 ${cleanPhone}`,
-        message: summaryText,
-      },
-    });
-  } catch (err) {
-    emailDelivery = { sent: false, mode: 'smtp_error', error: err.message };
-  }
+  const smtpReady = isSmtpConfigured();
 
   const record = {
     id: `ntf-${crypto.randomUUID().slice(0, 8)}`,
@@ -184,7 +166,7 @@ router.post('/notifications/enquiry', async (req, res) => {
     channels: ['in_app', 'email'],
     read: false,
     deliveryStatus: 'delivered',
-    emailDelivery,
+    emailDelivery: { sent: false, mode: smtpReady ? 'queued' : 'smtp_not_configured' },
     metadata: { enquiryId, name: cleanName, city: cleanCity, email: cleanEmail, phone: `+91 ${cleanPhone}` },
     createdAt: new Date().toISOString(),
   };
@@ -193,7 +175,38 @@ router.post('/notifications/enquiry', async (req, res) => {
     db.notifications.unshift(record);
   });
 
-  sendJson(res, 201, { enquiryId, emailSent: emailDelivery.sent, notification: record });
+  // Respond immediately so the API Gateway never times out waiting for SMTP
+  sendJson(res, 201, { enquiryId, emailQueued: smtpReady, emailSent: smtpReady, notification: record });
+
+  if (smtpReady) {
+    sendNotificationEmail({
+      to: cleanEmail,
+      subject: `Enquiry Received (${enquiryId}) — Vehicle Rental Management System`,
+      message: `Hi ${cleanName}, thank you for contacting Vehicle Rental Management System. Our support team will reach out to you shortly.`,
+      type: 'customer_enquiry',
+      metadata: {
+        enquiryId,
+        name: cleanName,
+        city: cleanCity || '—',
+        phone: `+91 ${cleanPhone}`,
+        message: summaryText,
+      },
+    })
+      .then((emailDelivery) => {
+        store.update((db) => {
+          const item = db.notifications.find((n) => n.id === record.id);
+          if (item) item.emailDelivery = emailDelivery;
+        });
+        console.log(`[NotificationService] Enquiry email (${enquiryId}) -> ${cleanEmail}: ${emailDelivery.mode}`);
+      })
+      .catch((err) => {
+        store.update((db) => {
+          const item = db.notifications.find((n) => n.id === record.id);
+          if (item) item.emailDelivery = { sent: false, mode: 'smtp_error', error: err.message };
+        });
+        console.warn(`[NotificationService] Enquiry email failed (${enquiryId}):`, err.message);
+      });
+  }
 });
 
 router.patch('/notifications/read-all', (req, res) => {
