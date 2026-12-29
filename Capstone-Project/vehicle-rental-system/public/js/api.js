@@ -48,6 +48,7 @@ window.Api = (() => {
     setToken,
     health: () => request('/api/health'),
     register: (payload) => request('/api/auth/register', { method: 'POST', body: payload }),
+    verifyEmailCode: (payload) => request('/api/auth/verify-email-code', { method: 'POST', body: payload }),
     resendVerification: (email) => request('/api/auth/resend-verification', { method: 'POST', body: { email } }),
     login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
     requestPasswordReset: (email) => request('/api/auth/password-reset/request', { method: 'POST', body: { email } }),

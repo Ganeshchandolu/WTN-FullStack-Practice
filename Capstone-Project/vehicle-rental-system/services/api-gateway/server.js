@@ -74,6 +74,9 @@ async function handleHealthAggregate(res) {
 function proxyRequest(req, res, targetBase, targetPath) {
   const target = new URL(targetPath, targetBase);
   const headers = { ...req.headers };
+  if (req.headers.host && !headers['x-forwarded-host']) {
+    headers['x-forwarded-host'] = req.headers.host;
+  }
   delete headers.host;
   delete headers['x-internal-key']; // Strip any external attempt to spoof internal key
 
@@ -156,6 +159,6 @@ const server = http.createServer(async (req, res) => {
   return serveStatic(req, res, pathname);
 });
 
-server.listen(PORTS.gateway, '127.0.0.1', () => {
+server.listen(PORTS.gateway, '0.0.0.0', () => {
   console.log(`[APIGateway] running on http://localhost:${PORTS.gateway}`);
 });

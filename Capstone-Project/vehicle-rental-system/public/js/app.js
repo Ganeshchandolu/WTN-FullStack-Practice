@@ -274,17 +274,25 @@
         </div>
         <div class="otp-info-banner" style="margin-bottom:16px;">
           <div>We sent an activation email to <strong>${esc(pendingReg.email)}</strong>.</div>
-          <div style="margin-top:6px;">Open your inbox and click <strong>Accept &amp; Verify Account</strong>, then sign in.</div>
+          <div style="margin-top:6px;">Click <strong>Accept &amp; Verify Account</strong> in your email, or enter the <strong>6-digit code</strong> from your email below:</div>
         </div>
         ${pendingReg.devVerifyUrl ? `
           <div class="otp-dev-banner" style="margin-bottom:16px;">
-            <div><strong>Dev Mode Link:</strong></div>
-            <a href="${esc(pendingReg.devVerifyUrl)}" class="link-btn" style="word-break:break-all;">Accept &amp; Verify Account</a>
+            <div><strong>Dev Mode:</strong> Code <strong>${esc(pendingReg.devVerifyCode || '')}</strong> · <a href="${esc(pendingReg.devVerifyUrl)}" class="link-btn">Accept &amp; Verify Account</a></div>
           </div>
         ` : ''}
+        <form id="reg-verify-code-form" class="form-grid" autocomplete="off" style="margin-bottom:14px;">
+          <div class="field full">
+            <label>6-Digit Verification Code</label>
+            <input class="input otp-input" id="reg-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="" placeholder="••••••" required autofocus />
+          </div>
+          <div class="full">
+            <button type="submit" class="btn btn-primary btn-block" id="reg-verify-submit">Verify &amp; Activate Account</button>
+          </div>
+        </form>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <button type="button" class="btn btn-primary btn-block" id="reg-go-login">Continue to Sign In</button>
           <button type="button" class="btn btn-outline btn-block" id="reg-resend-verify">Resend Verification Email</button>
+          <button type="button" class="btn btn-ghost btn-block" id="reg-go-login">Continue to Sign In</button>
         </div>
       ` : `
         <h2>Create your account</h2>
@@ -540,6 +548,26 @@
     } else if (mode === 'register') {
       const pendingReg = otpState?.pendingVerification || null;
       if (pendingReg) {
+        const regCodeEl = document.getElementById('reg-verify-code');
+        regCodeEl.oninput = () => { regCodeEl.value = regCodeEl.value.replace(/\D/g, '').slice(0, 6); };
+        document.getElementById('reg-verify-code-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const vBtn = document.getElementById('reg-verify-submit');
+          vBtn.disabled = true;
+          vBtn.textContent = 'Verifying…';
+          try {
+            const res = await Api.verifyEmailCode({ email: pendingReg.email, code: regCodeEl.value });
+            Api.setToken(res.token);
+            STATE.user = res.user;
+            toast(`Account verified! Welcome, ${res.user.fullName}.`, 'success');
+            await refreshUnread();
+            renderApp();
+          } catch (err) {
+            toast(err.message, 'error');
+            vBtn.disabled = false;
+            vBtn.textContent = 'Verify & Activate Account';
+          }
+        };
         document.getElementById('reg-go-login').onclick = () => {
           STATE.authMode = 'login';
           STATE.prefillEmail = pendingReg.email;

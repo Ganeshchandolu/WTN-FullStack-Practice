@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { PORTS, SERVICE_URLS } = require('../shared/config');
 const { JsonStore } = require('../shared/store');
@@ -16,10 +17,24 @@ const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 
+function getLanIp() {
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const net of list || []) {
+      if (net.family === 'IPv4' && !net.internal) return net.address;
+    }
+  }
+  return '';
+}
+
 function getGatewayBaseUrl(req) {
   if (process.env.APP_BASE_URL) return process.env.APP_BASE_URL.replace(/\/+$/, '');
-  const host = req.headers['x-forwarded-host'] || `localhost:${PORTS.gateway}`;
+  let host = req.headers['x-forwarded-host'] || `localhost:${PORTS.gateway}`;
   const proto = req.headers['x-forwarded-proto'] || 'http';
+  if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
+    const lanIp = getLanIp();
+    if (lanIp) host = `${lanIp}:${PORTS.gateway}`;
+  }
   return `${proto}://${host}`;
 }
 
@@ -541,6 +556,7 @@ router.post('/register', async (req, res) => {
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const verificationToken = crypto.randomBytes(24).toString('hex');
+  const verificationCode = generateSixDigitOtp();
   const account = {
     id: userId,
     email: cleanEmail,
@@ -549,6 +565,7 @@ router.post('/register', async (req, res) => {
     fullName: cleanName,
     emailVerified: false,
     verificationToken,
+    verificationCodeHash: hashOtp(`verify:${cleanEmail}`, verificationCode),
     verificationExpiresAtMs: nowMs + VERIFY_TTL_MS,
     verificationSentAtMs: nowMs,
     createdAt: now,
@@ -587,11 +604,12 @@ router.post('/register', async (req, res) => {
     sendNotificationEmail({
       to: cleanEmail,
       subject: 'Verify & Activate Your Vehicle Rental Account',
-      message: `Hi ${cleanName}, please click the button below to accept and activate your Vehicle Rental Management System account. This link expires in 24 hours.`,
+      message: `Hi ${cleanName}, click "Accept & Verify Account" below (when on the same Wi-Fi) OR enter the 6-digit verification code ${verificationCode} on the signup screen to activate your account.`,
       type: 'account_verification',
       actionLabel: 'Accept & Verify Account',
       actionUrl: verifyUrl,
       metadata: {
+        'Verification Code': verificationCode,
         Email: cleanEmail,
         Name: cleanName,
         'Valid For': '24 Hours',
@@ -600,7 +618,7 @@ router.post('/register', async (req, res) => {
       console.warn('[AuthService] Verification email failed:', err.message);
     });
   } else {
-    console.log(`[AuthService Dev Verify Link] ${cleanEmail} -> ${verifyUrl}`);
+    console.log(`[AuthService Dev Verify] ${cleanEmail} -> Code: ${verificationCode} | Link: ${verifyUrl}`);
   }
 
   try {
@@ -622,11 +640,11 @@ router.post('/register', async (req, res) => {
     requiresVerification: true,
     email: cleanEmail,
     emailSent: smtpReady,
-    ...(smtpReady ? {} : { devVerifyUrl: verifyUrl }),
+    ...(smtpReady ? {} : { devVerifyUrl: verifyUrl, devVerifyCode: verificationCode }),
     user: profile,
     message: smtpReady
-      ? `Verification email sent to ${cleanEmail}. Please open your inbox and click "Accept & Verify Account" before signing in.`
-      : `Account created for ${cleanEmail}. Click the verification link below to activate your account.`,
+      ? `Verification email sent to ${cleanEmail}. Click "Accept & Verify Account" in your email or enter the 6-digit code below.`
+      : `Account created for ${cleanEmail}. Verify using the link or 6-digit code below.`,
   });
 });
 
@@ -649,6 +667,7 @@ router.get('/verify-email', async (req, res) => {
     }
     acc.emailVerified = true;
     delete acc.verificationToken;
+    delete acc.verificationCodeHash;
     delete acc.verificationExpiresAtMs;
     return { email: acc.email, fullName: acc.fullName, id: acc.id };
   });
@@ -678,6 +697,79 @@ router.get('/verify-email', async (req, res) => {
   }));
 });
 
+router.post('/verify-email-code', async (req, res) => {
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  const cleanCode = String(req.body?.code || '').replace(/\D/g, '').trim();
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return sendError(res, 400, 'Please enter a valid email address.');
+  }
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return sendError(res, 400, 'Please enter the 6-digit verification code sent to your email.');
+  }
+
+  const now = Date.now();
+  const result = store.update((db) => {
+    const acc = db.accounts.find((a) => a.email === cleanEmail);
+    if (!acc) return { error: 'No account found with this email address.', status: 404 };
+    if (acc.emailVerified !== false) return { alreadyVerified: true, account: acc };
+    if (acc.verificationExpiresAtMs && acc.verificationExpiresAtMs < now) {
+      return { error: 'This verification code has expired. Please resend a new verification email.', status: 400 };
+    }
+    if (!acc.verificationCodeHash) {
+      return { error: 'Please click Resend Verification Email to get a 6-digit verification code.', status: 400 };
+    }
+    const expected = Buffer.from(acc.verificationCodeHash, 'hex');
+    const actual = Buffer.from(hashOtp(`verify:${cleanEmail}`, cleanCode), 'hex');
+    const match = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    if (!match) {
+      return { error: 'Invalid 6-digit verification code. Please check your email and try again.', status: 401 };
+    }
+    acc.emailVerified = true;
+    delete acc.verificationToken;
+    delete acc.verificationCodeHash;
+    delete acc.verificationExpiresAtMs;
+    return { account: acc };
+  });
+
+  if (result.error) return sendError(res, result.status, result.error);
+
+  const account = result.account;
+  let profile = {
+    id: account.id,
+    email: account.email,
+    fullName: account.fullName,
+    role: account.role,
+    status: 'active',
+    emailVerified: true,
+    createdAt: account.createdAt,
+  };
+
+  try {
+    await serviceRequest(SERVICE_URLS.user, 'PUT', `/users/${encodeURIComponent(account.id)}`, {
+      body: { emailVerified: true },
+    });
+    const userRes = await serviceRequest(SERVICE_URLS.user, 'GET', `/users/${encodeURIComponent(account.id)}`);
+    if (userRes.ok && userRes.data?.user) profile = userRes.data.user;
+  } catch {
+    // Non-blocking sync
+  }
+
+  const token = signToken({
+    sub: account.id,
+    email: account.email,
+    role: account.role,
+    fullName: profile.fullName || account.fullName,
+  });
+
+  sendJson(res, 200, {
+    verified: true,
+    token,
+    user: profile,
+    message: 'Email verified! Your account is now active.',
+  });
+});
+
 router.post('/resend-verification', async (req, res) => {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -685,6 +777,7 @@ router.post('/resend-verification', async (req, res) => {
   }
 
   const nowMs = Date.now();
+  const verificationCode = generateSixDigitOtp();
   const check = store.update((db) => {
     const acc = db.accounts.find((a) => a.email === cleanEmail);
     if (!acc) return { error: 'No account found with this email address.', status: 404 };
@@ -694,9 +787,10 @@ router.post('/resend-verification', async (req, res) => {
       return { error: `Please wait ${waitSec}s before requesting another verification email.`, status: 429 };
     }
     acc.verificationToken = crypto.randomBytes(24).toString('hex');
+    acc.verificationCodeHash = hashOtp(`verify:${cleanEmail}`, verificationCode);
     acc.verificationExpiresAtMs = nowMs + VERIFY_TTL_MS;
     acc.verificationSentAtMs = nowMs;
-    return { token: acc.verificationToken, fullName: acc.fullName, email: acc.email };
+    return { token: acc.verificationToken, code: verificationCode, fullName: acc.fullName, email: acc.email };
   });
 
   if (check.error) return sendError(res, check.status, check.error);
@@ -708,25 +802,25 @@ router.post('/resend-verification', async (req, res) => {
     sendNotificationEmail({
       to: check.email,
       subject: 'Verify & Activate Your Vehicle Rental Account',
-      message: `Hi ${check.fullName}, please click the button below to accept and activate your Vehicle Rental Management System account.`,
+      message: `Hi ${check.fullName}, click "Accept & Verify Account" below (when on the same Wi-Fi) OR enter the 6-digit verification code ${check.code} on the signup screen.`,
       type: 'account_verification',
       actionLabel: 'Accept & Verify Account',
       actionUrl: verifyUrl,
-      metadata: { Email: check.email, 'Valid For': '24 Hours' },
+      metadata: { 'Verification Code': check.code, Email: check.email, 'Valid For': '24 Hours' },
     }).catch((err) => {
       console.warn('[AuthService] Resend verification failed:', err.message);
     });
   } else {
-    console.log(`[AuthService Dev Verify Link] ${check.email} -> ${verifyUrl}`);
+    console.log(`[AuthService Dev Verify] ${check.email} -> Code: ${check.code} | Link: ${verifyUrl}`);
   }
 
   sendJson(res, 200, {
     sent: true,
     emailSent: smtpReady,
-    ...(smtpReady ? {} : { devVerifyUrl: verifyUrl }),
+    ...(smtpReady ? {} : { devVerifyUrl: verifyUrl, devVerifyCode: check.code }),
     message: smtpReady
-      ? `Verification email re-sent to ${check.email}. Check your inbox and click Accept & Verify Account.`
-      : 'Verification link generated.',
+      ? `Verification email re-sent to ${check.email}. Click Accept & Verify Account or enter the 6-digit code.`
+      : 'Verification link and code generated.',
   });
 });
 
