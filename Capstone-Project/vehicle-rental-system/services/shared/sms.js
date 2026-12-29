@@ -42,24 +42,38 @@ async function sendDirectSmsOtp({ phone, code }) {
 
   if (isFast2SmsConfigured()) {
     const localIndianNumber = String(phone).replace(/^\+91/, '').replace(/\D/g, '');
-    const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
-      method: 'POST',
-      headers: {
-        authorization: SMS_CONFIG.fast2smsKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        route: 'otp',
-        variables_values: String(code),
-        numbers: localIndianNumber,
-      }),
+    const callFast2Sms = async (payload) => {
+      const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          authorization: SMS_CONFIG.fast2smsKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      const errMsg = Array.isArray(data?.message) ? data.message[0] : data?.message;
+      return { ok: res.ok && data?.return !== false, status: res.status, data, errMsg };
+    };
+
+    let attempt = await callFast2Sms({
+      route: 'otp',
+      variables_values: String(code),
+      numbers: localIndianNumber,
     });
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data?.return === false) {
-      throw new Error(data?.message?.[0] || data?.message || `Fast2SMS failed (${res.status})`);
+    if (!attempt.ok && attempt.data?.status_code === 996) {
+      attempt = await callFast2Sms({
+        route: 'q',
+        message: `Your Vehicle Rental verification OTP is ${code}. Valid for 5 minutes.`,
+        numbers: localIndianNumber,
+      });
     }
-    return { sent: true, provider: 'fast2sms', requestId: data.request_id };
+
+    if (!attempt.ok) {
+      throw new Error(attempt.errMsg || `Fast2SMS failed (${attempt.status})`);
+    }
+    return { sent: true, provider: 'fast2sms', requestId: attempt.data.request_id };
   }
 
   throw new Error('No direct SMS provider configured.');
