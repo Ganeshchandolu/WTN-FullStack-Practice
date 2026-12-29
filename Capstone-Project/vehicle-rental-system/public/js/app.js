@@ -257,13 +257,6 @@
             <button type="submit" class="btn btn-primary btn-block" id="sl-submit">Sign In</button>
           </div>
         </form>
-        <div class="demo-accounts">
-          <p>Quick Demo Credentials</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="fill-cust">Customer: alex@driveflow.io</button>
-            <button type="button" class="btn btn-outline btn-sm" id="fill-admin">Admin: admin@driveflow.io</button>
-          </div>
-        </div>
         <div class="auth-footer-link">
           Don't have an account? <button type="button" class="link-btn" id="go-register">Register Now</button>
           · <button type="button" class="link-btn" id="go-guest">Browse Fleet</button>
@@ -516,14 +509,6 @@
           }
         };
       }
-      document.getElementById('fill-cust').onclick = () => {
-        document.getElementById('sl-email').value = 'alex@driveflow.io';
-        document.getElementById('sl-pass').value = 'Customer@123';
-      };
-      document.getElementById('fill-admin').onclick = () => {
-        document.getElementById('sl-email').value = 'admin@driveflow.io';
-        document.getElementById('sl-pass').value = 'Admin@123';
-      };
       document.getElementById('split-login-form').onsubmit = async (e) => {
         e.preventDefault();
         const fd = Object.fromEntries(new FormData(e.target).entries());
