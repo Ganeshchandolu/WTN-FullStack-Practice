@@ -95,27 +95,14 @@ router.post('/notifications', async (req, res) => {
     }
   }
 
-  const { userId, recipientEmail = '', type = 'general', title, message, channels = ['in_app'], metadata = {} } = req.body || {};
+  const { userId, recipientEmail = '', type = 'general', title, message, channels = ['in_app'], metadata = {}, actionUrl = '', actionLabel = '' } = req.body || {};
   if (!userId || !title || !message) {
     return sendError(res, 400, 'userId, title, and message are required.');
   }
 
   const cleanChannels = Array.isArray(channels) && channels.length ? channels : ['in_app'];
-  let emailDelivery = { sent: false, mode: 'not_requested' };
-  if (cleanChannels.includes('email') && recipientEmail) {
-    try {
-      emailDelivery = await sendNotificationEmail({
-        to: recipientEmail,
-        subject: String(title).trim(),
-        message: String(message).trim(),
-        type,
-        metadata: metadata || {},
-      });
-    } catch (err) {
-      emailDelivery = { sent: false, mode: 'smtp_error', error: err.message };
-      console.warn(`[NotificationService] SMTP email failed for ${recipientEmail}:`, err.message);
-    }
-  }
+  const shouldEmail = cleanChannels.includes('email') && Boolean(recipientEmail);
+  const smtpReady = shouldEmail && isSmtpConfigured();
 
   const notification = {
     id: `ntf-${crypto.randomUUID().slice(0, 8)}`,
@@ -127,7 +114,9 @@ router.post('/notifications', async (req, res) => {
     channels: cleanChannels,
     read: false,
     deliveryStatus: 'delivered',
-    emailDelivery,
+    emailDelivery: shouldEmail
+      ? { sent: false, mode: smtpReady ? 'queued' : 'smtp_not_configured' }
+      : { sent: false, mode: 'not_requested' },
     metadata: metadata || {},
     createdAt: new Date().toISOString(),
   };
@@ -136,7 +125,23 @@ router.post('/notifications', async (req, res) => {
     db.notifications.unshift(notification);
   });
 
-  console.log(`[NotificationService] Dispatched [${notification.channels.join(', ')}] (email: ${emailDelivery.mode}) -> ${recipientEmail || userId}: ${notification.title}`);
+  if (smtpReady) {
+    sendNotificationEmail({
+      to: recipientEmail,
+      subject: notification.title,
+      message: notification.message,
+      type,
+      metadata: notification.metadata,
+      actionUrl,
+      actionLabel,
+    }).then((result) => {
+      console.log(`[NotificationService] Email sent (${result.mode}) -> ${recipientEmail}: ${notification.title}`);
+    }).catch((err) => {
+      console.warn(`[NotificationService] SMTP email failed for ${recipientEmail}:`, err.message);
+    });
+  }
+
+  console.log(`[NotificationService] Dispatched [${notification.channels.join(', ')}] (email: ${notification.emailDelivery.mode}) -> ${recipientEmail || userId}: ${notification.title}`);
   sendJson(res, 201, { notification });
 });
 
