@@ -1,6 +1,6 @@
-![Wipro TalentNext — Full Stack Banner](./docs/images/banner.jpg)
+![Wipro TalentNext — Phase 2](./docs/images/banner.jpg)
 
-# Wipro TalentNext — Full Stack Practice
+# Wipro TalentNext — Phase 2
 
 ## Repository Structure
 
