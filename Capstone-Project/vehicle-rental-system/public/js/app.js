@@ -804,10 +804,6 @@
               </button>
             `).join('')}
           </nav>
-
-          <div class="sidebar-foot" id="sidebar-health">
-            <span class="status-dot"></span><span>Connecting…</span>
-          </div>
         </aside>
 
         <div class="workspace-area">
