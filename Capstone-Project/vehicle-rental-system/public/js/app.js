@@ -757,7 +757,6 @@
         { id: 'tracking', label: 'Tracking', icon: Icons.tracking },
         { id: 'transactions', label: 'Transaction', icon: Icons.receipt },
       ] : []),
-      { id: 'statistics', label: 'Statistics', icon: Icons.chart },
     ];
 
     const otherItems = [
@@ -935,7 +934,6 @@
       else if (STATE.view === 'bookings') await renderBookings(main);
       else if (STATE.view === 'tracking') await renderTracking(main);
       else if (STATE.view === 'transactions') await renderTransactions(main);
-      else if (STATE.view === 'statistics') await renderStatistics(main);
       else if (STATE.view === 'notifications') await renderNotifications(main);
       else if (STATE.view === 'profile') await renderProfile(main);
       else if (STATE.view === 'admin-fleet') await renderAdminVehicles(main);
@@ -1826,67 +1824,6 @@
         catch (err) { toast(err.message, 'error'); }
       };
     });
-  }
-
-  /* ===================== STATISTICS & MICROSERVICES HEALTH VIEW ===================== */
-  async function renderStatistics(main) {
-    await refreshHealth();
-    const services = STATE.health?.services || [];
-    const vRes = await Api.getVehicles();
-    const vehicles = vRes.vehicles || [];
-    const catCounts = {};
-    for (const v of vehicles) catCounts[v.category] = (catCounts[v.category] || 0) + 1;
-    const catEntries = Object.entries(catCounts);
-    const maxCat = Math.max(1, ...catEntries.map(([, c]) => c));
-
-    main.innerHTML = `
-      <div class="page-header">
-        <div><h2>Statistics &amp; Microservices</h2><p>Fleet analytics and live health across all 6 backend microservices.</p></div>
-        <button class="btn btn-outline btn-sm" id="arch-refresh">${Icons.refresh} Ping Microservices</button>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card"><div class="stat-label">Total Fleet</div><div class="stat-value tabular">${vehicles.length}</div><div class="stat-sub">${vehicles.filter((v) => v.status === 'available').length} available</div></div>
-        <div class="stat-card"><div class="stat-label">Categories</div><div class="stat-value tabular">${catEntries.length}</div><div class="stat-sub">Sedan, SUV, Electric, Luxury, Compact, Van</div></div>
-        <div class="stat-card"><div class="stat-label">Microservices Online</div><div class="stat-value tabular" style="color:var(--success);">${services.filter((s) => s.online).length}/${services.length}</div><div class="stat-sub">Gateway :4000</div></div>
-      </div>
-
-      <div class="two-col" style="margin-bottom:18px;">
-        <div class="card">
-          <div class="card-header"><h3>Fleet Breakdown by Category</h3></div>
-          <div class="card-body">
-            <div class="bar-list">
-              ${catEntries.map(([cat, count]) => `
-                <div class="bar-row"><span>${esc(cat)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round((count / maxCat) * 100)}%"></div></div><strong class="tabular" style="text-align:right;">${count}</strong></div>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-header"><h3>Service Latency</h3></div>
-          <div class="card-body">
-            <div class="bar-list">
-              ${services.map((s) => `
-                <div class="bar-row"><span style="white-space:nowrap;">${esc(s.service.replace('Service', ''))}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.max(12, s.latencyMs))}%"></div></div><strong class="tabular" style="text-align:right;">${s.latencyMs}ms</strong></div>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="service-grid">
-        ${services.map((s) => `
-          <div class="service-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong>${esc(s.service)}</strong>
-              <span class="badge ${s.online ? 'badge-success' : 'badge-danger'}">${s.online ? 'Healthy' : 'Offline'}</span>
-            </div>
-            <div class="xs muted tabular">${esc(s.url)} · ${s.latencyMs} ms</div>
-          </div>
-        `).join('')}
-      </div>
-    `;
-    document.getElementById('arch-refresh').onclick = () => renderView();
   }
 
   /* ===================== NOTIFICATIONS, PROFILE, ADMIN, HELP ===================== */
