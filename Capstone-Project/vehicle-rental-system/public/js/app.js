@@ -456,7 +456,7 @@
           <div class="auth-hero-center">
             <div class="auth-hero-badge">${Icons.car}</div>
             <h1>Hello<br/>Vehicle Rental!</h1>
-            <p>Streamline fleet reservations, real-time availability, multi-day pricing, digital invoices, and customer pickup &amp; return tracking — powered by 6 microservices.</p>
+            <p>Streamline fleet reservations, real-time availability, multi-day pricing, digital invoices, and customer pickup &amp; return tracking.</p>
           </div>
           <div class="auth-hero-foot">
             <span>© 2026 Vehicle Rental Management System.</span>
