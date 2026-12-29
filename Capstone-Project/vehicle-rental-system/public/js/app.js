@@ -267,6 +267,11 @@
       formHtml = pendingReg ? `
         <h2>Verify your email</h2>
         <p class="auth-sub">One last step to activate your Vehicle Rental account.</p>
+        <div class="pill-group" style="margin-bottom:16px;">
+          <button type="button" class="pill" id="auth-tab-login">Sign In</button>
+          <button type="button" class="pill active" id="auth-tab-register">Create Account</button>
+          <button type="button" class="pill" id="auth-tab-otp">OTP</button>
+        </div>
         <div class="otp-info-banner" style="margin-bottom:16px;">
           <div>We sent an activation email to <strong>${esc(pendingReg.email)}</strong>.</div>
           <div style="margin-top:6px;">Open your inbox and click <strong>Accept &amp; Verify Account</strong>, then sign in.</div>
@@ -478,9 +483,12 @@
       </div>
     `;
 
-    document.getElementById('auth-tab-login').onclick = () => { STATE.authMode = 'login'; renderAuthSplitScreen(); };
-    document.getElementById('auth-tab-register').onclick = () => { STATE.authMode = 'register'; renderAuthSplitScreen(); };
-    document.getElementById('auth-tab-otp').onclick = () => { STATE.authMode = 'otp'; renderAuthSplitScreen(); };
+    const tabLogin = document.getElementById('auth-tab-login');
+    if (tabLogin) tabLogin.onclick = () => { STATE.authMode = 'login'; renderAuthSplitScreen(); };
+    const tabRegister = document.getElementById('auth-tab-register');
+    if (tabRegister) tabRegister.onclick = () => { STATE.authMode = 'register'; renderAuthSplitScreen(); };
+    const tabOtp = document.getElementById('auth-tab-otp');
+    if (tabOtp) tabOtp.onclick = () => { STATE.authMode = 'otp'; renderAuthSplitScreen(); };
 
     const goReg = document.getElementById('go-register');
     if (goReg) goReg.onclick = () => { STATE.authMode = 'register'; renderAuthSplitScreen(); };
