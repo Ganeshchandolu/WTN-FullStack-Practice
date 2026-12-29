@@ -638,18 +638,10 @@ router.post('/bookings/:id/return', async (req, res) => {
         userId: updated.userId,
         recipientEmail: updated.customerEmail,
         type: 'vehicle_return',
-        title: `Ride Completed & Returned: ${updated.vehicleName}`,
-        message: `Thank you for completing your ride in ${updated.vehicleName} (Booking ${updated.id}). Total driven: ${updated.returnDetails.milesDriven} mi.${extraMsg} Please rate your ride with 1–5 stars!`,
+        title: `Vehicle Returned: ${updated.vehicleName}`,
+        message: `Thank you for returning ${updated.vehicleName} (Booking ${updated.id}). Total driven: ${updated.returnDetails.milesDriven} mi.${extraMsg}`,
         channels: ['in_app', 'email'],
-        actionLabel: 'Rate Your Ride (1–5 ★)',
-        actionUrl: `http://localhost:${PORTS.gateway}/?rateBooking=${encodeURIComponent(updated.id)}`,
-        metadata: {
-          bookingId: updated.id,
-          vehicle: updated.vehicleName,
-          pickupHub: updated.pickupLocation,
-          dropHub: updated.returnLocation || updated.pickupLocation,
-          extraCharges: `₹${Number(updated.returnDetails.extraCharges || 0).toFixed(2)}`,
-        },
+        metadata: { bookingId: updated.id, extraCharges: updated.returnDetails.extraCharges },
       },
     });
   } catch (err) {
@@ -770,51 +762,6 @@ router.post('/bookings/:id/feedback', async (req, res) => {
     });
   } catch {
     // Non-blocking
-  }
-
-  const starsVisual = '★'.repeat(updated.feedback.rating) + '☆'.repeat(5 - updated.feedback.rating);
-  const reviewText = updated.feedback.comment || 'No written comment provided.';
-  const adminFeedbackEmail = process.env.GMAIL_USER || 'ganeshchandolu9@gmail.com';
-
-  try {
-    await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
-      body: {
-        userId: updated.userId,
-        recipientEmail: updated.customerEmail,
-        type: 'trip_feedback',
-        title: `Ride Feedback Received (${starsVisual}): ${updated.vehicleName}`,
-        message: `Thank you for rating your completed ride in ${updated.vehicleName} (${updated.id}): ${starsVisual} (${updated.feedback.rating}/5). Review: "${reviewText}"`,
-        channels: ['in_app', 'email'],
-        metadata: {
-          bookingId: updated.id,
-          vehicle: updated.vehicleName,
-          starRating: `${starsVisual} (${updated.feedback.rating}/5)`,
-          comment: reviewText,
-        },
-      },
-    });
-
-    if (adminFeedbackEmail && adminFeedbackEmail.toLowerCase() !== String(updated.customerEmail || '').toLowerCase()) {
-      await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
-        body: {
-          userId: 'usr-admin-1',
-          recipientEmail: adminFeedbackEmail,
-          type: 'trip_feedback',
-          title: `Customer Ride Rating ${starsVisual} — ${updated.id}`,
-          message: `${updated.customerName} (${updated.customerEmail}) rated ${updated.vehicleName} ${starsVisual} (${updated.feedback.rating}/5) after completing their ride. Review: "${reviewText}"`,
-          channels: ['in_app', 'email'],
-          metadata: {
-            bookingId: updated.id,
-            customer: `${updated.customerName} (${updated.customerEmail})`,
-            vehicle: updated.vehicleName,
-            starRating: `${starsVisual} (${updated.feedback.rating}/5)`,
-            comment: reviewText,
-          },
-        },
-      });
-    }
-  } catch (err) {
-    console.warn('[BookingService] Feedback notification warning:', err.message);
   }
 
   sendJson(res, 201, { booking: updated });

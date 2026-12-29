@@ -1602,7 +1602,7 @@
                 <div class="xs muted">
                   ${b.status === 'cancelled' && (b.refundStatus === 'refunded' || b.paymentId)
                     ? `<span class="badge badge-success">Refunded ${fmtMoney(b.refundAmount || b.pricing?.grandTotal)}</span>`
-                    : (b.feedback ? `Rated ★ ${b.feedback.rating}.0 — "${esc(b.feedback.comment)}"` : '')}
+                    : (b.feedback ? `Rated ★ ${b.feedback.rating || 5}.0 — "${esc(b.feedback.comment)}"` : '')}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   ${b.status === 'pending_payment' ? `<button class="btn btn-success btn-sm" data-pay="${b.id}">${Icons.creditCard} Pay Now</button>` : ''}
@@ -1641,41 +1641,21 @@
     });
   }
 
-  function openFeedbackModal(bookingId, onDone) {
+  function openFeedbackModal(bookingId) {
     let rating = 5;
-    openModal(`Rate Your Completed Ride (${esc(bookingId)})`, `
-      <p class="muted" style="margin:0 0 12px;">Thank you for riding with us! Select a star rating below — a copy of your feedback will also be sent to your email.</p>
-      <div class="field" style="margin-bottom:12px;">
-        <label>Star Rating (<span id="fb-rating-label">5 / 5 Stars</span>)</label>
-        <div class="star-picker">${[1,2,3,4,5].map((n) => `<button type="button" class="star-btn active" data-star="${n}">★</button>`).join('')}</div>
-      </div>
+    openModal(`Rate Your Trip (${esc(bookingId)})`, `
+      <div class="field" style="margin-bottom:12px;"><label>Star Rating</label><div class="star-picker">${[1,2,3,4,5].map((n) => `<button type="button" class="star-btn active" data-star="${n}">★</button>`).join('')}</div></div>
       <div class="field"><label>Review</label><textarea class="textarea" id="fb-comment" placeholder="How was the vehicle and service?"></textarea></div>
     `, {
-      footerHtml: `<button class="btn btn-outline" id="fb-cancel">Skip</button><button class="btn btn-primary" id="fb-submit">Submit Feedback</button>`,
+      footerHtml: `<button class="btn btn-outline" id="fb-cancel">Cancel</button><button class="btn btn-primary" id="fb-submit">Submit Feedback</button>`,
       onMount: () => {
-        document.getElementById('fb-cancel').onclick = () => { closeModal(); if (onDone) onDone(); };
+        document.getElementById('fb-cancel').onclick = closeModal;
         document.querySelectorAll('[data-star]').forEach((btn) => {
-          btn.onclick = () => {
-            rating = Number(btn.dataset.star);
-            document.getElementById('fb-rating-label').textContent = `${rating} / 5 ${rating === 1 ? 'Star' : 'Stars'}`;
-            document.querySelectorAll('[data-star]').forEach((b) => b.classList.toggle('active', Number(b.dataset.star) <= rating));
-          };
+          btn.onclick = () => { rating = Number(btn.dataset.star); document.querySelectorAll('[data-star]').forEach((b) => b.classList.toggle('active', Number(b.dataset.star) <= rating)); };
         });
         document.getElementById('fb-submit').onclick = async () => {
-          const submitBtn = document.getElementById('fb-submit');
-          submitBtn.disabled = true;
-          submitBtn.textContent = 'Submitting…';
-          try {
-            await Api.submitFeedback(bookingId, { rating, comment: document.getElementById('fb-comment').value });
-            toast('Feedback submitted and emailed!', 'success');
-            closeModal();
-            if (onDone) onDone();
-            else renderView();
-          } catch (err) {
-            toast(err.message, 'error');
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Submit Feedback';
-          }
+          try { await Api.submitFeedback(bookingId, { rating, comment: document.getElementById('fb-comment').value }); toast('Feedback submitted!', 'success'); closeModal(); renderView(); }
+          catch (err) { toast(err.message, 'error'); }
         };
       },
     });
@@ -1785,12 +1765,8 @@
         document.getElementById('rt-cancel').onclick = closeModal;
         document.getElementById('rt-save').onclick = async () => {
           const fd = Object.fromEntries(new FormData(document.getElementById('rt-form')).entries());
-          try {
-            await Api.returnBooking(b.id, fd);
-            toast('Ride completed! Please rate your experience.', 'success');
-            closeModal();
-            openFeedbackModal(b.id, onDone);
-          } catch (err) { toast(err.message, 'error'); }
+          try { await Api.returnBooking(b.id, fd); toast('Return completed!', 'success'); closeModal(); onDone(); }
+          catch (err) { toast(err.message, 'error'); }
         };
       },
     });
@@ -2377,10 +2353,6 @@
       history.replaceState(null, '', window.location.pathname);
       toast('Email verified! Your account is now active — please sign in.', 'success');
     }
-    const rateBookingId = qs.get('rateBooking') || '';
-    if (rateBookingId) {
-      history.replaceState(null, '', window.location.pathname);
-    }
     const fromLink = await handleMagicLinkHash();
     if (!fromLink && Api.getToken()) {
       try { STATE.user = (await Api.me()).user; }
@@ -2389,9 +2361,6 @@
     try { STATE.addons = (await Api.getAddons()).addons || []; } catch {}
     await refreshUnread();
     await renderApp();
-    if (rateBookingId && STATE.user) {
-      openFeedbackModal(rateBookingId, () => renderView());
-    }
   }
 
   init();
