@@ -81,7 +81,9 @@ function generateSixDigitOtp() {
 }
 
 function normalizePhone(phone) {
-  return String(phone || '').replace(/[^\d+]/g, '').trim();
+  const cleaned = String(phone || '').replace(/[^\d+]/g, '').trim();
+  if (/^\d{10}$/.test(cleaned)) return `+91${cleaned}`;
+  return cleaned;
 }
 
 function nameFromIdentifier(channel, email, phone) {
@@ -212,6 +214,39 @@ router.post('/supabase/otp/request', async (req, res) => {
           : `Verification code sent via Supabase Email to ${cleanEmail}.`,
       });
     } catch (err) {
+      if (cleanChannel === 'sms' && /unsupported phone provider|phone provider|sms|twilio/i.test(err.message || '')) {
+        const code = generateSixDigitOtp();
+        store.update((state) => {
+          if (!Array.isArray(state.otps)) state.otps = [];
+          state.otps = state.otps.filter((o) => o.expiresAtMs > now && o.target !== target);
+          state.otps.push({
+            id: `sms-${crypto.randomUUID().slice(0, 8)}`,
+            target,
+            channel: 'sms',
+            provider: 'sms_fallback',
+            fullName: cleanName || existingAccount?.fullName || nameFromIdentifier('sms', '', cleanPhone),
+            codeHash: hashOtp(target, code),
+            attempts: 0,
+            used: false,
+            createdAtMs: now,
+            expiresAtMs: now + OTP_TTL_MS,
+          });
+        });
+
+        console.log(`[AuthService SMS OTP Fallback] ${cleanPhone} -> ${code}`);
+
+        return sendJson(res, 200, {
+          channel: 'sms',
+          target: cleanPhone,
+          existingAccount: Boolean(existingAccount),
+          provider: 'sms_fallback',
+          otpSent: false,
+          devOtp: code,
+          expiresInSeconds: OTP_TTL_MS / 1000,
+          resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
+          message: 'Supabase SMS provider (Twilio) is not configured yet. Use the 6-digit SMS code below to sign in.',
+        });
+      }
       return sendError(res, err.statusCode || 502, `Supabase OTP Error: ${err.message}`);
     }
   }
@@ -271,7 +306,11 @@ router.post('/supabase/otp/verify', async (req, res) => {
   let verifiedName = String(fullName || '').trim();
   let supabaseUserId = null;
 
-  if (isSupabaseConfigured()) {
+  const localFallback = (store.read().otps || []).find(
+    (o) => o.target === target && !o.used && (o.provider === 'dev_fallback' || o.provider === 'sms_fallback')
+  );
+
+  if (isSupabaseConfigured() && !localFallback) {
     try {
       const supaRes = await verifySupabaseOtp({
         channel: cleanChannel,
@@ -293,7 +332,7 @@ router.post('/supabase/otp/verify', async (req, res) => {
     const now = Date.now();
     const check = store.update((state) => {
       if (!Array.isArray(state.otps)) state.otps = [];
-      const record = state.otps.find((o) => o.target === target && !o.used && o.provider === 'dev_fallback');
+      const record = state.otps.find((o) => o.target === target && !o.used && (o.provider === 'dev_fallback' || o.provider === 'sms_fallback'));
       if (!record) return { error: 'No active OTP found. Please request a new code.', status: 400 };
       if (record.expiresAtMs < now) {
         state.otps = state.otps.filter((o) => o.id !== record.id);
