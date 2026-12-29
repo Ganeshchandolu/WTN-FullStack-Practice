@@ -9,7 +9,6 @@ const { hashPassword, verifyPassword, signToken, requireAuth } = require('../sha
 const { Router, sendJson, sendError, createHealthPayload } = require('../shared/http');
 const { serviceRequest } = require('../shared/client');
 const { isSmtpConfigured, sendNotificationEmail } = require('../shared/mailer');
-const { isDirectSmsConfigured, sendDirectSmsOtp } = require('../shared/sms');
 const { isSupabaseConfigured, sendSupabaseOtp, verifySupabaseOtp, verifySupabaseAccessToken } = require('../shared/supabase-auth');
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -140,17 +139,20 @@ router.get('/supabase/status', (req, res) => {
   sendJson(res, 200, {
     configured,
     mode: configured ? 'supabase' : 'dev_fallback',
-    channels: ['email', 'sms'],
+    channels: ['email'],
     expiresMinutes: OTP_TTL_MS / 60000,
     resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
   });
 });
 
 router.post('/supabase/otp/request', async (req, res) => {
-  const { channel = 'email', email = '', phone = '', fullName = '' } = req.body || {};
-  const cleanChannel = channel === 'sms' ? 'sms' : 'email';
+  const { channel = 'email', email = '', fullName = '' } = req.body || {};
+  if (channel === 'sms') {
+    return sendError(res, 400, 'Phone SMS OTP has been disabled. Please use Email OTP.');
+  }
+  const cleanChannel = 'email';
   const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanPhone = normalizePhone(phone);
+  const cleanPhone = '';
   const cleanName = String(fullName || '').trim();
 
   if (cleanChannel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -176,42 +178,6 @@ router.post('/supabase/otp/request', async (req, res) => {
   const existingAccount = db.accounts.find((a) =>
     cleanChannel === 'sms' ? a.phone === cleanPhone : a.email === cleanEmail
   );
-
-  if (cleanChannel === 'sms' && isDirectSmsConfigured()) {
-    const code = generateSixDigitOtp();
-    try {
-      const smsResult = await sendDirectSmsOtp({ phone: cleanPhone, code });
-      store.update((state) => {
-        if (!Array.isArray(state.otps)) state.otps = [];
-        state.otps = state.otps.filter((o) => o.expiresAtMs > now && o.target !== target);
-        state.otps.push({
-          id: `sms-${crypto.randomUUID().slice(0, 8)}`,
-          target,
-          channel: 'sms',
-          provider: 'sms_fallback',
-          fullName: cleanName || existingAccount?.fullName || nameFromIdentifier('sms', '', cleanPhone),
-          codeHash: hashOtp(target, code),
-          attempts: 0,
-          used: false,
-          createdAtMs: now,
-          expiresAtMs: now + OTP_TTL_MS,
-        });
-      });
-
-      return sendJson(res, 200, {
-        channel: 'sms',
-        target: cleanPhone,
-        existingAccount: Boolean(existingAccount),
-        provider: smsResult.provider,
-        otpSent: true,
-        expiresInSeconds: OTP_TTL_MS / 1000,
-        resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
-        message: `6-digit OTP sent via SMS to ${cleanPhone}.`,
-      });
-    } catch (err) {
-      return sendError(res, 502, `SMS Error: ${err.message}`);
-    }
-  }
 
   if (isSupabaseConfigured()) {
     try {

@@ -65,13 +65,6 @@ const SMTP_CONFIG = {
   fromName: String(process.env.SMTP_FROM_NAME || 'Vehicle Rental Management System').trim(),
 };
 
-const SMS_CONFIG = {
-  twilioSid: String(process.env.TWILIO_ACCOUNT_SID || '').trim(),
-  twilioToken: String(process.env.TWILIO_AUTH_TOKEN || '').trim(),
-  twilioFrom: String(process.env.TWILIO_PHONE_NUMBER || '').trim(),
-  fast2smsKey: String(process.env.FAST2SMS_API_KEY || '').trim(),
-};
-
 const ADDONS_CATALOG = {
   insurance: { id: 'insurance', name: 'Full Coverage Insurance', pricePerDay: 18, description: 'Zero-deductible collision & theft protection' },
   gps: { id: 'gps', name: 'GPS Navigation', pricePerDay: 8, description: 'Dedicated turn-by-turn navigation with live traffic' },
@@ -94,7 +87,6 @@ module.exports = {
   INTERNAL_KEY,
   SUPABASE_CONFIG,
   SMTP_CONFIG,
-  SMS_CONFIG,
   ADDONS_CATALOG,
   TAX_RATE,
   LATE_FEE_MULTIPLIER,

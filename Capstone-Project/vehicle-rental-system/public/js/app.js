@@ -238,7 +238,7 @@
           </div>
         ` : ''}
         <button type="button" class="btn btn-supabase btn-block" id="btn-otp-quick">
-          ${Icons.shield} <span>Continue with OTP (Email / SMS)</span>
+          ${Icons.shield} <span>Continue with Email OTP</span>
         </button>
         <div class="auth-divider">or with email &amp; password</div>
         <form id="split-login-form" class="form-grid">
@@ -390,36 +390,23 @@
         </div>
       `;
     } else {
-      const ch = otpState?.channel || 'email';
       const preEmail = otpState?.email || '';
-      const prePhone = otpState?.phone || '';
       const preName = otpState?.fullName || '';
       const otpData = otpState?.otpData || null;
       formHtml = `
-        <h2>Sign in with OTP</h2>
-        <p class="auth-sub">Passwordless 6-digit verification via Email or Phone SMS.</p>
+        <h2>Sign in with Email OTP</h2>
+        <p class="auth-sub">Passwordless 6-digit verification via Email.</p>
         <div class="pill-group" style="margin-bottom:16px;">
           <button type="button" class="pill" id="auth-tab-login">Sign In</button>
           <button type="button" class="pill" id="auth-tab-register">Create Account</button>
           <button type="button" class="pill active" id="auth-tab-otp">OTP</button>
         </div>
         ${!isVerifyStep ? `
-          <div class="channel-switch">
-            <button type="button" class="channel-btn ${ch === 'email' ? 'active' : ''}" id="ch-email">Email OTP</button>
-            <button type="button" class="channel-btn ${ch === 'sms' ? 'active' : ''}" id="ch-sms">Phone SMS OTP</button>
-          </div>
           <form id="split-otp-req" class="form-grid">
-            ${ch === 'email' ? `
-              <div class="field full">
-                <label>Email Address</label>
-                <input class="input" type="email" id="supa-email" value="${esc(preEmail)}" placeholder="you@gmail.com" required autofocus />
-              </div>
-            ` : `
-              <div class="field full">
-                <label>Mobile Number (with Country Code)</label>
-                <input class="input tabular" type="tel" id="supa-phone" value="${esc(prePhone)}" placeholder="+919876543210" required autofocus />
-              </div>
-            `}
+            <div class="field full">
+              <label>Email Address</label>
+              <input class="input" type="email" id="supa-email" value="${esc(preEmail)}" placeholder="you@gmail.com" required autofocus />
+            </div>
             <div class="field full">
               <label>Full Name (optional)</label>
               <input class="input" type="text" id="supa-name" value="${esc(preName)}" placeholder="Your name" />
@@ -431,7 +418,7 @@
         ` : `
           ${otpData.otpSent ? `
             <div class="otp-info-banner">
-              Verification sent via <strong>${otpData.channel === 'sms' ? 'SMS' : 'Email'}</strong> to <strong>${esc(otpData.target)}</strong>.
+              Verification sent via <strong>Email</strong> to <strong>${esc(otpData.target)}</strong>.
             </div>
           ` : `
             <div class="otp-dev-banner">
@@ -449,7 +436,7 @@
             </div>
           </form>
           <div class="otp-meta-row">
-            <button type="button" class="btn btn-ghost btn-sm" id="supa-change">← Change ${otpData.channel === 'sms' ? 'number' : 'email'}</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="supa-change">← Change email</button>
             <button type="button" class="btn btn-ghost btn-sm" id="supa-resend" disabled>Resend in ${otpData.resendCooldownSeconds || 30}s</button>
           </div>
         `}
@@ -675,29 +662,23 @@
         };
       }
     } else if (!isVerifyStep) {
-      const ch = otpState?.channel || 'email';
       const preEmail = otpState?.email || '';
-      const prePhone = otpState?.phone || '';
       const preName = otpState?.fullName || '';
-      document.getElementById('ch-email').onclick = () => renderAuthSplitScreen({ channel: 'email', email: preEmail, phone: prePhone, fullName: document.getElementById('supa-name')?.value || preName });
-      document.getElementById('ch-sms').onclick = () => renderAuthSplitScreen({ channel: 'sms', email: preEmail, phone: prePhone, fullName: document.getElementById('supa-name')?.value || preName });
       document.getElementById('split-otp-req').onsubmit = async (e) => {
         e.preventDefault();
         const nextEmail = document.getElementById('supa-email')?.value.trim() || preEmail;
-        const nextPhone = document.getElementById('supa-phone')?.value.trim() || prePhone;
         const nextName = document.getElementById('supa-name')?.value.trim() || '';
         const btn = document.getElementById('supa-send-btn');
         btn.disabled = true;
         btn.textContent = 'Sending OTP…';
         try {
           const res = await Api.requestSupabaseOtp({
-            channel: ch,
-            email: ch === 'email' ? nextEmail : '',
-            phone: ch === 'sms' ? nextPhone : '',
+            channel: 'email',
+            email: nextEmail,
             fullName: nextName,
           });
           toast(res.otpSent ? `OTP sent to ${res.target}!` : 'Dev OTP ready.', 'success');
-          renderAuthSplitScreen({ channel: ch, email: nextEmail, phone: nextPhone, fullName: nextName, otpData: res });
+          renderAuthSplitScreen({ channel: 'email', email: nextEmail, fullName: nextName, otpData: res });
         } catch (err) {
           toast(err.message, 'error');
           btn.disabled = false;
