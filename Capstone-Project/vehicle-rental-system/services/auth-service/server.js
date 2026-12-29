@@ -7,11 +7,55 @@ const { JsonStore } = require('../shared/store');
 const { hashPassword, verifyPassword, signToken, requireAuth } = require('../shared/auth');
 const { Router, sendJson, sendError, createHealthPayload } = require('../shared/http');
 const { serviceRequest } = require('../shared/client');
+const { isSmtpConfigured, sendNotificationEmail } = require('../shared/mailer');
 const { isSupabaseConfigured, sendSupabaseOtp, verifySupabaseOtp, verifySupabaseAccessToken } = require('../shared/supabase-auth');
 
 const OTP_TTL_MS = 5 * 60 * 1000;
+const RESET_TTL_MS = 10 * 60 * 1000;
+const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
+
+function getGatewayBaseUrl(req) {
+  if (process.env.APP_BASE_URL) return process.env.APP_BASE_URL.replace(/\/+$/, '');
+  const host = req.headers['x-forwarded-host'] || `localhost:${PORTS.gateway}`;
+  const proto = req.headers['x-forwarded-proto'] || 'http';
+  return `${proto}://${host}`;
+}
+
+function sendHtml(res, statusCode, html) {
+  res.writeHead(statusCode, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(html);
+}
+
+function verificationResultPage({ ok, title, message, redirectUrl = '/' }) {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${ok ? `<meta http-equiv="refresh" content="2;url=${esc(redirectUrl)}" />` : ''}
+  <title>${esc(title)} — Vehicle Rental Management System</title>
+  <style>
+    body { margin:0; font-family:Inter,Segoe UI,Arial,sans-serif; background:#f5f7fb; color:#0f172a; display:grid; place-items:center; min-height:100vh; padding:20px; }
+    .card { max-width:460px; width:100%; background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:32px; text-align:center; box-shadow:0 12px 30px rgba(15,23,42,0.08); }
+    .badge { width:56px; height:56px; border-radius:50%; margin:0 auto 16px; display:grid; place-items:center; font-size:26px; font-weight:700; background:${ok ? '#dcfce7' : '#fee2e2'}; color:${ok ? '#15803d' : '#b91c1c'}; }
+    h1 { margin:0 0 10px; font-size:1.35rem; }
+    p { margin:0 0 22px; color:#475569; line-height:1.6; font-size:0.95rem; }
+    a.btn { display:inline-block; background:#2563eb; color:#fff; text-decoration:none; font-weight:600; padding:11px 22px; border-radius:10px; font-size:0.94rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${ok ? '✓' : '✕'}</div>
+    <h1>${esc(title)}</h1>
+    <p>${esc(message)}</p>
+    <a class="btn" href="${esc(redirectUrl)}">Continue to Sign In</a>
+  </div>
+</body>
+</html>`;
+}
 
 function hashOtp(target, code) {
   return crypto.createHash('sha256').update(`${target}:${code}`).digest('hex');
@@ -494,13 +538,19 @@ router.post('/register', async (req, res) => {
   if (existing) return sendError(res, 409, 'An account with this email address already exists.');
 
   const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const verificationToken = crypto.randomBytes(24).toString('hex');
   const account = {
     id: userId,
     email: cleanEmail,
     passwordHash: hashPassword(cleanPassword),
     role: 'customer',
     fullName: cleanName,
+    emailVerified: false,
+    verificationToken,
+    verificationExpiresAtMs: nowMs + VERIFY_TTL_MS,
+    verificationSentAtMs: nowMs,
     createdAt: now,
   };
 
@@ -517,6 +567,7 @@ router.post('/register', async (req, res) => {
     address: String(address || '').trim(),
     role: 'customer',
     status: 'active',
+    emailVerified: false,
     createdAt: now,
   };
 
@@ -529,23 +580,154 @@ router.post('/register', async (req, res) => {
     console.warn('[AuthService] UserService sync warning:', err.message);
   }
 
+  const verifyUrl = `${getGatewayBaseUrl(req)}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
+  const smtpReady = isSmtpConfigured();
+
+  if (smtpReady) {
+    sendNotificationEmail({
+      to: cleanEmail,
+      subject: 'Verify & Activate Your Vehicle Rental Account',
+      message: `Hi ${cleanName}, please click the button below to accept and activate your Vehicle Rental Management System account. This link expires in 24 hours.`,
+      type: 'account_verification',
+      actionLabel: 'Accept & Verify Account',
+      actionUrl: verifyUrl,
+      metadata: {
+        Email: cleanEmail,
+        Name: cleanName,
+        'Valid For': '24 Hours',
+      },
+    }).catch((err) => {
+      console.warn('[AuthService] Verification email failed:', err.message);
+    });
+  } else {
+    console.log(`[AuthService Dev Verify Link] ${cleanEmail} -> ${verifyUrl}`);
+  }
+
   try {
     await serviceRequest(SERVICE_URLS.notification, 'POST', '/notifications', {
       body: {
         userId,
         recipientEmail: cleanEmail,
         type: 'account_welcome',
-        title: 'Welcome to DriveFlow!',
-        message: `Hi ${cleanName}, your DriveFlow customer account is ready. Browse our fleet and book your next trip in seconds.`,
-        channels: ['in_app', 'email'],
+        title: 'Verify your Vehicle Rental account',
+        message: `Hi ${cleanName}, we sent an activation link to ${cleanEmail}. Click Accept & Verify Account in your email to sign in.`,
+        channels: ['in_app'],
       },
     });
   } catch (err) {
     console.warn('[AuthService] NotificationService warning:', err.message);
   }
 
-  const token = signToken({ sub: userId, email: cleanEmail, role: 'customer', fullName: cleanName });
-  sendJson(res, 201, { token, user: profile });
+  sendJson(res, 201, {
+    requiresVerification: true,
+    email: cleanEmail,
+    emailSent: smtpReady,
+    ...(smtpReady ? {} : { devVerifyUrl: verifyUrl }),
+    user: profile,
+    message: smtpReady
+      ? `Verification email sent to ${cleanEmail}. Please open your inbox and click "Accept & Verify Account" before signing in.`
+      : `Account created for ${cleanEmail}. Click the verification link below to activate your account.`,
+  });
+});
+
+router.get('/verify-email', async (req, res) => {
+  const token = String(req.query?.token || '').trim();
+  if (!token) {
+    return sendHtml(res, 400, verificationResultPage({
+      ok: false,
+      title: 'Missing Verification Token',
+      message: 'The verification link is incomplete. Please request a new verification email from the Sign In page.',
+    }));
+  }
+
+  const now = Date.now();
+  const result = store.update((db) => {
+    const acc = db.accounts.find((a) => a.verificationToken === token);
+    if (!acc) return { error: 'This verification link is invalid or has already been used.' };
+    if (acc.verificationExpiresAtMs && acc.verificationExpiresAtMs < now) {
+      return { error: 'This verification link has expired. Please request a new verification email.' };
+    }
+    acc.emailVerified = true;
+    delete acc.verificationToken;
+    delete acc.verificationExpiresAtMs;
+    return { email: acc.email, fullName: acc.fullName, id: acc.id };
+  });
+
+  if (result.error) {
+    return sendHtml(res, 400, verificationResultPage({
+      ok: false,
+      title: 'Verification Failed',
+      message: result.error,
+    }));
+  }
+
+  try {
+    await serviceRequest(SERVICE_URLS.user, 'PUT', `/users/${encodeURIComponent(result.id)}`, {
+      body: { emailVerified: true },
+    });
+  } catch {
+    // Non-blocking sync
+  }
+
+  const redirectUrl = `/?verified=1&email=${encodeURIComponent(result.email)}`;
+  return sendHtml(res, 200, verificationResultPage({
+    ok: true,
+    title: 'Account Verified!',
+    message: `Thank you, ${result.fullName}. Your email (${result.email}) is now verified and active. Redirecting you to Sign In...`,
+    redirectUrl,
+  }));
+});
+
+router.post('/resend-verification', async (req, res) => {
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return sendError(res, 400, 'Please enter a valid email address.');
+  }
+
+  const nowMs = Date.now();
+  const check = store.update((db) => {
+    const acc = db.accounts.find((a) => a.email === cleanEmail);
+    if (!acc) return { error: 'No account found with this email address.', status: 404 };
+    if (acc.emailVerified !== false) return { error: 'This email is already verified. You can sign in directly.', status: 400 };
+    if (acc.verificationSentAtMs && nowMs - acc.verificationSentAtMs < OTP_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (nowMs - acc.verificationSentAtMs)) / 1000);
+      return { error: `Please wait ${waitSec}s before requesting another verification email.`, status: 429 };
+    }
+    acc.verificationToken = crypto.randomBytes(24).toString('hex');
+    acc.verificationExpiresAtMs = nowMs + VERIFY_TTL_MS;
+    acc.verificationSentAtMs = nowMs;
+    return { token: acc.verificationToken, fullName: acc.fullName, email: acc.email };
+  });
+
+  if (check.error) return sendError(res, check.status, check.error);
+
+  const verifyUrl = `${getGatewayBaseUrl(req)}/api/auth/verify-email?token=${encodeURIComponent(check.token)}`;
+  const smtpReady = isSmtpConfigured();
+
+  if (smtpReady) {
+    sendNotificationEmail({
+      to: check.email,
+      subject: 'Verify & Activate Your Vehicle Rental Account',
+      message: `Hi ${check.fullName}, please click the button below to accept and activate your Vehicle Rental Management System account.`,
+      type: 'account_verification',
+      actionLabel: 'Accept & Verify Account',
+      actionUrl: verifyUrl,
+      metadata: { Email: check.email, 'Valid For': '24 Hours' },
+    }).catch((err) => {
+      console.warn('[AuthService] Resend verification failed:', err.message);
+    });
+  } else {
+    console.log(`[AuthService Dev Verify Link] ${check.email} -> ${verifyUrl}`);
+  }
+
+  sendJson(res, 200, {
+    sent: true,
+    emailSent: smtpReady,
+    ...(smtpReady ? {} : { devVerifyUrl: verifyUrl }),
+    message: smtpReady
+      ? `Verification email re-sent to ${check.email}. Check your inbox and click Accept & Verify Account.`
+      : 'Verification link generated.',
+  });
 });
 
 router.post('/login', async (req, res) => {
@@ -560,6 +742,14 @@ router.post('/login', async (req, res) => {
   const account = store.read().accounts.find((a) => a.email === cleanEmail);
   if (!account || !verifyPassword(cleanPassword, account.passwordHash)) {
     return sendError(res, 401, 'Invalid email or password.');
+  }
+
+  if (account.emailVerified === false) {
+    return sendJson(res, 403, {
+      error: 'Please verify your email address first. Open the verification email and click "Accept & Verify Account".',
+      needsVerification: true,
+      email: account.email,
+    });
   }
 
   let profile = {
@@ -591,6 +781,140 @@ router.post('/login', async (req, res) => {
   });
 
   sendJson(res, 200, { token, user: profile });
+});
+
+router.post('/password-reset/request', async (req, res) => {
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return sendError(res, 400, 'Please enter a valid email address.');
+  }
+
+  const now = Date.now();
+  const db = store.read();
+  const account = db.accounts.find((a) => a.email === cleanEmail);
+  if (!account) {
+    return sendError(res, 404, 'No account found with that email address.');
+  }
+
+  const resets = Array.isArray(db.passwordResets) ? db.passwordResets : [];
+  const recent = resets.find((r) => r.email === cleanEmail && !r.used);
+  if (recent && now - recent.createdAtMs < OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - recent.createdAtMs)) / 1000);
+    return sendError(res, 429, `Please wait ${waitSec}s before requesting another reset code.`);
+  }
+
+  const code = generateSixDigitOtp();
+  store.update((state) => {
+    if (!Array.isArray(state.passwordResets)) state.passwordResets = [];
+    state.passwordResets = state.passwordResets.filter((r) => r.expiresAtMs > now && r.email !== cleanEmail);
+    state.passwordResets.push({
+      id: `rst-${crypto.randomUUID().slice(0, 8)}`,
+      email: cleanEmail,
+      codeHash: hashOtp(`reset:${cleanEmail}`, code),
+      attempts: 0,
+      used: false,
+      createdAtMs: now,
+      expiresAtMs: now + RESET_TTL_MS,
+    });
+  });
+
+  const smtpReady = isSmtpConfigured();
+  if (smtpReady) {
+    sendNotificationEmail({
+      to: cleanEmail,
+      subject: 'Password Reset Code — Vehicle Rental Management System',
+      message: `Hi ${account.fullName}, use the 6-digit reset code below to set a new password for your Vehicle Rental account. This code expires in 10 minutes.`,
+      type: 'password_reset',
+      metadata: {
+        'Reset Code': code,
+        Email: cleanEmail,
+        'Expires In': '10 Minutes',
+      },
+    }).catch((err) => {
+      console.warn('[AuthService] Password reset email failed:', err.message);
+    });
+  } else {
+    console.log(`[AuthService Dev Password Reset] ${cleanEmail} -> ${code}`);
+  }
+
+  sendJson(res, 200, {
+    sent: true,
+    email: cleanEmail,
+    emailSent: smtpReady,
+    ...(smtpReady ? {} : { devCode: code }),
+    expiresInSeconds: RESET_TTL_MS / 1000,
+    resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
+    message: smtpReady
+      ? `A 6-digit password reset code has been sent to ${cleanEmail}.`
+      : 'SMTP not configured. Use the development reset code below.',
+  });
+});
+
+router.post('/password-reset/confirm', async (req, res) => {
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  const cleanCode = String(req.body?.code || '').replace(/\D/g, '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return sendError(res, 400, 'Please enter a valid email address.');
+  }
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return sendError(res, 400, 'Please enter the 6-digit reset code sent to your email.');
+  }
+  if (newPassword.length < 6) {
+    return sendError(res, 400, 'New password must be at least 6 characters long.');
+  }
+
+  const now = Date.now();
+  const result = store.update((state) => {
+    if (!Array.isArray(state.passwordResets)) state.passwordResets = [];
+    const record = state.passwordResets.find((r) => r.email === cleanEmail && !r.used);
+    if (!record) return { error: 'No active reset request found. Please request a new reset code.', status: 400 };
+    if (record.expiresAtMs < now) {
+      state.passwordResets = state.passwordResets.filter((r) => r.id !== record.id);
+      return { error: 'This reset code has expired. Please request a new one.', status: 400 };
+    }
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      state.passwordResets = state.passwordResets.filter((r) => r.id !== record.id);
+      return { error: 'Too many invalid attempts. Please request a new reset code.', status: 429 };
+    }
+
+    const expected = Buffer.from(record.codeHash, 'hex');
+    const actual = Buffer.from(hashOtp(`reset:${cleanEmail}`, cleanCode), 'hex');
+    const match = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    if (!match) {
+      record.attempts += 1;
+      return { error: 'Invalid reset code. Please check your email and try again.', status: 401 };
+    }
+
+    const acc = state.accounts.find((a) => a.email === cleanEmail);
+    if (!acc) return { error: 'Account not found.', status: 404 };
+
+    acc.passwordHash = hashPassword(newPassword);
+    acc.emailVerified = true;
+    delete acc.verificationToken;
+    delete acc.verificationExpiresAtMs;
+    state.passwordResets = state.passwordResets.filter((r) => r.id !== record.id);
+    return { ok: true, email: acc.email, fullName: acc.fullName };
+  });
+
+  if (result.error) return sendError(res, result.status, result.error);
+
+  if (isSmtpConfigured()) {
+    sendNotificationEmail({
+      to: result.email,
+      subject: 'Password Updated — Vehicle Rental Management System',
+      message: `Hi ${result.fullName}, your Vehicle Rental password was successfully reset. If you did not perform this change, please contact ganeshchandolu9@gmail.com immediately.`,
+      type: 'password_reset_confirmed',
+      metadata: { Email: result.email },
+    }).catch(() => {});
+  }
+
+  sendJson(res, 200, {
+    reset: true,
+    email: result.email,
+    message: 'Password updated successfully! You can now sign in with your new password.',
+  });
 });
 
 router.get('/verify', (req, res) => {

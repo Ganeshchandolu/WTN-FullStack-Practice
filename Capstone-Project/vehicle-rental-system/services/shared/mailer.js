@@ -124,7 +124,7 @@ function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-async function sendNotificationEmail({ to, subject, message, type = 'general', metadata = {} }) {
+async function sendNotificationEmail({ to, subject, message, type = 'general', metadata = {}, actionUrl = '', actionLabel = '' }) {
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     return { sent: false, mode: 'skipped_invalid_email' };
   }
@@ -137,13 +137,19 @@ async function sendNotificationEmail({ to, subject, message, type = 'general', m
     .map(([k, v]) => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:13px;">${escapeHtml(k)}</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;font-size:13px;">${escapeHtml(v)}</td></tr>`)
     .join('');
 
-  const text = `${subject}\n\n${message}\n\n— Vehicle Rental Management System`;
+  const safeActionUrl = actionUrl && /^https?:\/\//i.test(actionUrl) ? actionUrl : '';
+  const actionHtml = safeActionUrl
+    ? `<div style="margin:18px 0;"><a href="${escapeHtml(safeActionUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 22px;border-radius:8px;">${escapeHtml(actionLabel || 'Open Link')}</a></div><p style="margin:0 0 14px;font-size:12px;color:#64748b;word-break:break-all;">Or copy and paste this link: ${escapeHtml(safeActionUrl)}</p>`
+    : '';
+
+  const text = `${subject}\n\n${message}${safeActionUrl ? `\n\n${actionLabel || 'Link'}: ${safeActionUrl}` : ''}\n\n— Vehicle Rental Management System`;
   const html = `
     <div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;background:#f5f7fb;border-radius:16px;">
       <div style="background:#ffffff;border-radius:12px;padding:24px;border:1px solid #e2e8f0;">
-        <div style="font-size:13px;font-weight:700;color:#2563eb;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Vehicle Rental Management System</div>
+        <div style="font-size:13px;font-weight:700;color:#2563eb;text-decoration:none;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Vehicle Rental Management System</div>
         <h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">${escapeHtml(subject)}</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">${escapeHtml(message)}</p>
+        ${actionHtml}
         ${metaRows ? `<table style="width:100%;border-collapse:collapse;margin-bottom:16px;background:#f8fafc;border-radius:8px;">${metaRows}</table>` : ''}
         <div style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">
           Automated notification (${escapeHtml(type)}). Thank you for riding with Vehicle Rental Management System.

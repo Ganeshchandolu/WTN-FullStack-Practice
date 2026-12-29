@@ -221,6 +221,8 @@
 
     let formHtml = '';
     if (mode === 'login') {
+      const unverifiedEmail = otpState?.unverifiedEmail || '';
+      const prefillEmail = otpState?.email || STATE.prefillEmail || '';
       formHtml = `
         <h2>Sign in to your account</h2>
         <p class="auth-sub">Enter your credentials to access Vehicle Rental Management System.</p>
@@ -229,6 +231,12 @@
           <button type="button" class="pill" id="auth-tab-register">Create Account</button>
           <button type="button" class="pill" id="auth-tab-otp">OTP</button>
         </div>
+        ${unverifiedEmail ? `
+          <div class="otp-info-banner" style="margin-bottom:14px;">
+            <div><strong>Email verification required:</strong> Please check <strong>${esc(unverifiedEmail)}</strong> and click <em>Accept &amp; Verify Account</em>.</div>
+            <button type="button" class="btn btn-outline btn-sm" id="login-resend-verify" style="margin-top:8px;">Resend Verification Email</button>
+          </div>
+        ` : ''}
         <button type="button" class="btn btn-supabase btn-block" id="btn-otp-quick">
           ${Icons.shield} <span>Continue with OTP (Email / SMS)</span>
         </button>
@@ -236,10 +244,13 @@
         <form id="split-login-form" class="form-grid">
           <div class="field full">
             <label>Email</label>
-            <input class="input" type="email" name="email" id="sl-email" placeholder="alex@driveflow.io" required />
+            <input class="input" type="email" name="email" id="sl-email" value="${esc(prefillEmail)}" placeholder="alex@driveflow.io" required />
           </div>
           <div class="field full">
-            <label>Password</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label style="margin:0;">Password</label>
+              <button type="button" class="link-btn" id="go-reset" style="font-size:0.82rem;">Forgot password?</button>
+            </div>
             <input class="input" type="password" name="password" id="sl-pass" placeholder="Enter your password" required />
           </div>
           <div class="full" style="margin-top:4px;">
@@ -259,9 +270,27 @@
         </div>
       `;
     } else if (mode === 'register') {
-      formHtml = `
+      const pendingReg = otpState?.pendingVerification || null;
+      formHtml = pendingReg ? `
+        <h2>Verify your email</h2>
+        <p class="auth-sub">One last step to activate your Vehicle Rental account.</p>
+        <div class="otp-info-banner" style="margin-bottom:16px;">
+          <div>We sent an activation email to <strong>${esc(pendingReg.email)}</strong>.</div>
+          <div style="margin-top:6px;">Open your inbox and click <strong>Accept &amp; Verify Account</strong>, then sign in.</div>
+        </div>
+        ${pendingReg.devVerifyUrl ? `
+          <div class="otp-dev-banner" style="margin-bottom:16px;">
+            <div><strong>Dev Mode Link:</strong></div>
+            <a href="${esc(pendingReg.devVerifyUrl)}" class="link-btn" style="word-break:break-all;">Accept &amp; Verify Account</a>
+          </div>
+        ` : ''}
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button type="button" class="btn btn-primary btn-block" id="reg-go-login">Continue to Sign In</button>
+          <button type="button" class="btn btn-outline btn-block" id="reg-resend-verify">Resend Verification Email</button>
+        </div>
+      ` : `
         <h2>Create your account</h2>
-        <p class="auth-sub">Enter the essential information to have the access.</p>
+        <p class="auth-sub">Enter your details. We'll send an activation link to your email.</p>
         <div class="pill-group" style="margin-bottom:16px;">
           <button type="button" class="pill" id="auth-tab-login">Sign In</button>
           <button type="button" class="pill active" id="auth-tab-register">Create Account</button>
@@ -274,11 +303,11 @@
           </div>
           <div class="field">
             <label>Phone Number</label>
-            <input class="input" name="phone" placeholder="+1 266 662 7810" />
+            <input class="input" name="phone" placeholder="+91 7396941335" />
           </div>
           <div class="field">
             <label>Driver's License</label>
-            <input class="input" name="driverLicense" placeholder="DL-CA-123456" />
+            <input class="input" name="driverLicense" placeholder="DL-AP-123456" />
           </div>
           <div class="field full">
             <label>Email</label>
@@ -294,6 +323,64 @@
         </form>
         <div class="auth-footer-link">
           Already have an account? <button type="button" class="link-btn" id="go-login">Sign in</button>
+        </div>
+      `;
+    } else if (mode === 'reset') {
+      const resetData = otpState?.resetData || null;
+      const resetEmail = otpState?.email || '';
+      formHtml = `
+        <h2>Reset your password</h2>
+        <p class="auth-sub">Enter your registered email to receive a 6-digit password reset code.</p>
+        <div class="pill-group" style="margin-bottom:16px;">
+          <button type="button" class="pill" id="auth-tab-login">Sign In</button>
+          <button type="button" class="pill" id="auth-tab-register">Create Account</button>
+          <button type="button" class="pill" id="auth-tab-otp">OTP</button>
+        </div>
+        ${!resetData ? `
+          <form id="split-reset-req" class="form-grid">
+            <div class="field full">
+              <label>Registered Email Address</label>
+              <input class="input" type="email" id="rst-email" value="${esc(resetEmail)}" placeholder="you@gmail.com" required autofocus />
+            </div>
+            <div class="full" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-block" id="rst-send-btn">Send 6-Digit Reset Code</button>
+            </div>
+          </form>
+        ` : `
+          ${resetData.emailSent ? `
+            <div class="otp-info-banner">
+              A 6-digit reset code was sent to <strong>${esc(resetEmail)}</strong>.
+            </div>
+          ` : `
+            <div class="otp-dev-banner">
+              <div><strong>Dev Mode Reset Code:</strong></div>
+              <div class="otp-dev-code" id="rst-dev-code">${esc(resetData.devCode || '')}</div>
+            </div>
+          `}
+          <form id="split-reset-confirm" class="form-grid">
+            <div class="field full">
+              <label>6-Digit Reset Code</label>
+              <input class="input otp-input" id="rst-code" inputmode="numeric" maxlength="6" placeholder="••••••" required autofocus />
+            </div>
+            <div class="field full">
+              <label>New Password</label>
+              <input class="input" type="password" id="rst-pass" placeholder="Minimum 6 characters" required />
+            </div>
+            <div class="field full">
+              <label>Confirm New Password</label>
+              <input class="input" type="password" id="rst-pass2" placeholder="Re-enter new password" required />
+            </div>
+            <div class="full" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-block" id="rst-confirm-btn">Update Password</button>
+            </div>
+          </form>
+          <div class="otp-meta-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="rst-change-email">← Change email</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="rst-resend">Resend Code</button>
+          </div>
+        `}
+        <div class="auth-footer-link">
+          Remembered your password? <button type="button" class="link-btn" id="go-login">Back to Sign in</button>
         </div>
       `;
     } else {
@@ -411,6 +498,24 @@
 
     if (mode === 'login') {
       document.getElementById('btn-otp-quick').onclick = () => { STATE.authMode = 'otp'; renderAuthSplitScreen(); };
+      document.getElementById('go-reset').onclick = () => {
+        STATE.authMode = 'reset';
+        renderAuthSplitScreen({ email: document.getElementById('sl-email')?.value.trim() || '' });
+      };
+      const resendLoginBtn = document.getElementById('login-resend-verify');
+      if (resendLoginBtn) {
+        resendLoginBtn.onclick = async () => {
+          resendLoginBtn.disabled = true;
+          try {
+            const res = await Api.resendVerification(otpState.unverifiedEmail);
+            toast(res.message, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            resendLoginBtn.disabled = false;
+          }
+        };
+      }
       document.getElementById('fill-cust').onclick = () => {
         document.getElementById('sl-email').value = 'alex@driveflow.io';
         document.getElementById('sl-pass').value = 'Customer@123';
@@ -428,32 +533,128 @@
           const res = await Api.login(fd);
           Api.setToken(res.token);
           STATE.user = res.user;
+          STATE.prefillEmail = '';
           toast(`Welcome back, ${res.user.fullName}!`, 'success');
           await refreshUnread();
           renderApp();
         } catch (err) {
           toast(err.message, 'error');
+          if (err.data?.needsVerification) {
+            renderAuthSplitScreen({ unverifiedEmail: err.data.email || fd.email, email: fd.email });
+            return;
+          }
           btn.disabled = false;
         }
       };
     } else if (mode === 'register') {
-      document.getElementById('split-reg-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = Object.fromEntries(new FormData(e.target).entries());
-        const btn = document.getElementById('sr-submit');
-        btn.disabled = true;
-        try {
-          const res = await Api.register(fd);
-          Api.setToken(res.token);
-          STATE.user = res.user;
-          toast(`Account created! Welcome, ${res.user.fullName}.`, 'success');
-          await refreshUnread();
-          renderApp();
-        } catch (err) {
-          toast(err.message, 'error');
-          btn.disabled = false;
-        }
-      };
+      const pendingReg = otpState?.pendingVerification || null;
+      if (pendingReg) {
+        document.getElementById('reg-go-login').onclick = () => {
+          STATE.authMode = 'login';
+          STATE.prefillEmail = pendingReg.email;
+          renderAuthSplitScreen({ email: pendingReg.email });
+        };
+        document.getElementById('reg-resend-verify').onclick = async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          try {
+            const res = await Api.resendVerification(pendingReg.email);
+            toast(res.message, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      } else {
+        document.getElementById('split-reg-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = Object.fromEntries(new FormData(e.target).entries());
+          const btn = document.getElementById('sr-submit');
+          btn.disabled = true;
+          btn.textContent = 'Creating Account…';
+          try {
+            const res = await Api.register(fd);
+            if (res.requiresVerification) {
+              toast(res.message || 'Verification email sent!', 'success');
+              renderAuthSplitScreen({ pendingVerification: res });
+              return;
+            }
+            Api.setToken(res.token);
+            STATE.user = res.user;
+            toast(`Account created! Welcome, ${res.user.fullName}.`, 'success');
+            await refreshUnread();
+            renderApp();
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Register Now';
+          }
+        };
+      }
+    } else if (mode === 'reset') {
+      const resetData = otpState?.resetData || null;
+      const resetEmail = otpState?.email || '';
+      if (!resetData) {
+        document.getElementById('split-reset-req').onsubmit = async (e) => {
+          e.preventDefault();
+          const nextEmail = document.getElementById('rst-email').value.trim();
+          const btn = document.getElementById('rst-send-btn');
+          btn.disabled = true;
+          btn.textContent = 'Sending Code…';
+          try {
+            const res = await Api.requestPasswordReset(nextEmail);
+            toast(res.message, 'success');
+            renderAuthSplitScreen({ email: nextEmail, resetData: res });
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Send 6-Digit Reset Code';
+          }
+        };
+      } else {
+        const codeEl = document.getElementById('rst-code');
+        codeEl.oninput = () => { codeEl.value = codeEl.value.replace(/\D/g, '').slice(0, 6); };
+        const devCode = document.getElementById('rst-dev-code');
+        if (devCode) devCode.onclick = () => { codeEl.value = resetData.devCode || ''; codeEl.focus(); };
+
+        document.getElementById('rst-change-email').onclick = () => renderAuthSplitScreen({ email: resetEmail });
+        document.getElementById('rst-resend').onclick = async (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          try {
+            const res = await Api.requestPasswordReset(resetEmail);
+            toast(res.message, 'success');
+            renderAuthSplitScreen({ email: resetEmail, resetData: res });
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        };
+        document.getElementById('split-reset-confirm').onsubmit = async (e) => {
+          e.preventDefault();
+          const newPassword = document.getElementById('rst-pass').value;
+          const confirmPass = document.getElementById('rst-pass2').value;
+          if (newPassword !== confirmPass) {
+            toast('Passwords do not match.', 'error');
+            return;
+          }
+          const btn = document.getElementById('rst-confirm-btn');
+          btn.disabled = true;
+          btn.textContent = 'Updating…';
+          try {
+            const res = await Api.confirmPasswordReset({ email: resetEmail, code: codeEl.value, newPassword });
+            toast(res.message, 'success');
+            STATE.authMode = 'login';
+            STATE.prefillEmail = resetEmail;
+            renderAuthSplitScreen({ email: resetEmail });
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Update Password';
+          }
+        };
+      }
     } else if (!isVerifyStep) {
       const ch = otpState?.channel || 'email';
       const preEmail = otpState?.email || '';
@@ -2159,6 +2360,14 @@
 
   async function init() {
     applyTheme();
+    const qs = new URLSearchParams(window.location.search || '');
+    if (qs.get('verified') === '1') {
+      const verifiedEmail = qs.get('email') || '';
+      if (verifiedEmail) STATE.prefillEmail = verifiedEmail;
+      STATE.authMode = 'login';
+      history.replaceState(null, '', window.location.pathname);
+      toast('Email verified! Your account is now active — please sign in.', 'success');
+    }
     const fromLink = await handleMagicLinkHash();
     if (!fromLink && Api.getToken()) {
       try { STATE.user = (await Api.me()).user; }
