@@ -974,7 +974,6 @@
           <p>Get your latest vehicle availability, bookings, and fleet activity.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-outline btn-sm" id="btn-case-study">${Icons.sparkles} Try 3-Day Case Study</button>
           <button class="btn btn-primary btn-sm" data-goto="listing">View All Cars</button>
         </div>
       </div>
@@ -1124,16 +1123,6 @@
       };
     }
     document.querySelector('[data-goto="listing"]').onclick = () => navigate('listing');
-    document.getElementById('btn-case-study').onclick = () => {
-      STATE.caseStudy = { active: true, step: 0, bookingId: null };
-      STATE.filters.pickupDate = addDays(TODAY, 2);
-      STATE.filters.returnDate = addDays(TODAY, 5);
-      STATE.filters.category = 'all';
-      STATE.filters.onlyAvailable = true;
-      renderCaseStudyStrip();
-      toast('Showing available cars for a 3-day rental. Click "Book Now" on any car!', 'info');
-      renderView();
-    };
     document.querySelectorAll('[data-inspect]').forEach((el) => {
       el.onclick = () => { STATE.selectedVehicleId = el.dataset.inspect; renderView(); };
     });
@@ -2082,7 +2071,6 @@
           <h2>Help Center &amp; Support</h2>
           <p>Frequently asked questions, live support chat box, direct contact details, and quick enquiry form.</p>
         </div>
-        <button class="btn btn-outline btn-sm" id="help-start-case">${Icons.sparkles} Launch 3-Day Case Study</button>
       </div>
 
       <div class="help-grid">
@@ -2235,8 +2223,6 @@
         btn.textContent = 'Send Chat Doubt to Email';
       }
     };
-
-    document.getElementById('help-start-case').onclick = () => { STATE.caseStudy = { active: true, step: 0, bookingId: null }; navigate('dashboard'); };
 
     document.querySelectorAll('[data-faq]').forEach((btn) => {
       btn.onclick = () => {
