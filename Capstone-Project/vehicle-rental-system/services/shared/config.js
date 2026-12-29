@@ -59,7 +59,7 @@ const SUPABASE_CONFIG = {
 
 const SMTP_CONFIG = {
   host: String(process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
-  port: Number(process.env.SMTP_PORT || 465),
+  port: Number(process.env.SMTP_PORT || 587),
   user: String(process.env.GMAIL_USER || process.env.SMTP_USER || '').trim(),
   pass: String(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').replace(/\s+/g, ''),
   fromName: String(process.env.SMTP_FROM_NAME || 'Vehicle Rental Management System').trim(),

@@ -357,18 +357,18 @@
               <div class="otp-dev-code" id="rst-dev-code">${esc(resetData.devCode || '')}</div>
             </div>
           `}
-          <form id="split-reset-confirm" class="form-grid">
+          <form id="split-reset-confirm" class="form-grid" autocomplete="off">
             <div class="field full">
               <label>6-Digit Reset Code</label>
-              <input class="input otp-input" id="rst-code" inputmode="numeric" maxlength="6" placeholder="••••••" required autofocus />
+              <input class="input otp-input" id="rst-code" name="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="" placeholder="••••••" required autofocus />
             </div>
             <div class="field full">
               <label>New Password</label>
-              <input class="input" type="password" id="rst-pass" placeholder="Minimum 6 characters" required />
+              <input class="input" type="password" id="rst-pass" name="newPassword" autocomplete="new-password" placeholder="Minimum 6 characters" required />
             </div>
             <div class="field full">
               <label>Confirm New Password</label>
-              <input class="input" type="password" id="rst-pass2" placeholder="Re-enter new password" required />
+              <input class="input" type="password" id="rst-pass2" name="confirmPassword" autocomplete="new-password" placeholder="Re-enter new password" required />
             </div>
             <div class="full" style="margin-top:4px;">
               <button type="submit" class="btn btn-primary btn-block" id="rst-confirm-btn">Update Password</button>

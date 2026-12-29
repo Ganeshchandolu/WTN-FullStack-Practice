@@ -1,5 +1,6 @@
 'use strict';
 
+const net = require('node:net');
 const tls = require('node:tls');
 const { SMTP_CONFIG } = require('./config');
 
@@ -12,55 +13,70 @@ function isSmtpConfigured() {
   );
 }
 
-function sendSmtpOverTls({ host, port, user, pass, from, to, subject, text, html, timeoutMs = 12000 }) {
+function sendSmtpMessage({ host, port, user, pass, from, to, subject, text, html, timeoutMs = 12000 }) {
   return new Promise((resolve, reject) => {
-    const socket = tls.connect({ host, port, servername: host });
+    const useStartTls = Number(port) === 587;
+    let activeSocket = useStartTls
+      ? net.connect({ host, port, family: 4 })
+      : tls.connect({ host, port, family: 4, servername: host });
+
     let buffer = '';
     let settled = false;
+    const waiters = [];
 
     const fail = (err) => {
       if (settled) return;
       settled = true;
-      try { socket.destroy(); } catch {}
+      try { activeSocket.destroy(); } catch {}
       reject(err);
     };
 
     const timer = setTimeout(() => fail(new Error('SMTP connection timed out.')), timeoutMs);
-    socket.on('error', (err) => { clearTimeout(timer); fail(err); });
 
-    const waiters = [];
-    socket.on('data', (chunk) => {
-      buffer += chunk.toString('utf8');
-      while (waiters.length > 0) {
-        const lines = buffer.split(/\r?\n/);
-        let endIdx = -1;
-        for (let i = 0; i < lines.length - 1; i++) {
-          if (/^\d{3} /.test(lines[i])) {
-            endIdx = i;
-            break;
+    function attachSocketListeners(sock) {
+      sock.on('error', (err) => { clearTimeout(timer); fail(err); });
+      sock.on('data', (chunk) => {
+        buffer += chunk.toString('utf8');
+        while (waiters.length > 0) {
+          const lines = buffer.split(/\r?\n/);
+          let endIdx = -1;
+          for (let i = 0; i < lines.length - 1; i++) {
+            if (/^\d{3} /.test(lines[i])) {
+              endIdx = i;
+              break;
+            }
           }
+          if (endIdx === -1) break;
+          const responseLines = lines.slice(0, endIdx + 1);
+          buffer = lines.slice(endIdx + 1).join('\r\n');
+          const full = responseLines.join('\n');
+          const code = Number(responseLines[responseLines.length - 1].slice(0, 3));
+          const waiter = waiters.shift();
+          waiter.resolve({ code, text: full });
         }
-        if (endIdx === -1) break;
-        const responseLines = lines.slice(0, endIdx + 1);
-        buffer = lines.slice(endIdx + 1).join('\r\n');
-        const full = responseLines.join('\n');
-        const code = Number(responseLines[responseLines.length - 1].slice(0, 3));
-        const waiter = waiters.shift();
-        waiter.resolve({ code, text: full });
-      }
-    });
+      });
+    }
+
+    attachSocketListeners(activeSocket);
 
     function readResponse() {
       return new Promise((res, rej) => waiters.push({ resolve: res, reject: rej }));
     }
 
     async function command(line, expectedCodes) {
-      socket.write(`${line}\r\n`);
+      activeSocket.write(`${line}\r\n`);
       const resp = await readResponse();
       if (!expectedCodes.includes(resp.code)) {
         throw new Error(`SMTP error for "${line.split(' ')[0]}": ${resp.text}`);
       }
       return resp;
+    }
+
+    function upgradeToTls(sock) {
+      return new Promise((res, rej) => {
+        const tlsSock = tls.connect({ socket: sock, servername: host }, () => res(tlsSock));
+        tlsSock.once('error', rej);
+      });
     }
 
     (async () => {
@@ -69,6 +85,17 @@ function sendSmtpOverTls({ host, port, user, pass, from, to, subject, text, html
         if (greeting.code !== 220) throw new Error(`Unexpected SMTP greeting: ${greeting.text}`);
 
         await command('EHLO vehicle-rental.local', [250]);
+
+        if (useStartTls) {
+          await command('STARTTLS', [220]);
+          activeSocket.removeAllListeners('data');
+          activeSocket.removeAllListeners('error');
+          activeSocket = await upgradeToTls(activeSocket);
+          buffer = '';
+          attachSocketListeners(activeSocket);
+          await command('EHLO vehicle-rental.local', [250]);
+        }
+
         await command('AUTH LOGIN', [334]);
         await command(Buffer.from(user).toString('base64'), [334]);
         await command(Buffer.from(pass).toString('base64'), [235]);
@@ -101,15 +128,15 @@ function sendSmtpOverTls({ host, port, user, pass, from, to, subject, text, html
           '.',
         ].join('\r\n');
 
-        socket.write(`${message}\r\n`);
+        activeSocket.write(`${message}\r\n`);
         const dataResp = await readResponse();
         if (dataResp.code !== 250) throw new Error(`SMTP DATA rejected: ${dataResp.text}`);
 
-        socket.write('QUIT\r\n');
+        activeSocket.write('QUIT\r\n');
         clearTimeout(timer);
         if (!settled) {
           settled = true;
-          socket.end();
+          activeSocket.end();
           resolve({ accepted: true, response: dataResp.text });
         }
       } catch (err) {
@@ -158,7 +185,7 @@ async function sendNotificationEmail({ to, subject, message, type = 'general', m
     </div>
   `;
 
-  await sendSmtpOverTls({
+  const mailPayload = {
     host: SMTP_CONFIG.host,
     port: SMTP_CONFIG.port,
     user: SMTP_CONFIG.user,
@@ -168,7 +195,17 @@ async function sendNotificationEmail({ to, subject, message, type = 'general', m
     subject,
     text,
     html,
-  });
+  };
+
+  try {
+    await sendSmtpMessage(mailPayload);
+  } catch (err) {
+    if (Number(mailPayload.port) === 465) {
+      await sendSmtpMessage({ ...mailPayload, port: 587 });
+    } else {
+      throw err;
+    }
+  }
 
   return { sent: true, mode: 'smtp' };
 }
